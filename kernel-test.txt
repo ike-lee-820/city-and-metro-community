@@ -1,0 +1,60 @@
+
+running 3 tests
+test tests::diamond_keeps_first_equal_path_and_float_rounding ... ok
+test tests::invalid_graph_and_dynamic_inputs_are_rejected ... ok
+test tests::unreachable_and_reused_scratch_remain_clean ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: expected one of `!`, `(`, `.`, `::`, `;`, `<`, `?`, or `else`, found `,`
+  --> /home/runner/work/city-and-metro-community/city-and-metro-community/src-sim/skim.rs:37:30
+   |
+37 |         let nn=self.nn as i32,ne=self.ne as i32,na=self.na as i32,n=self.n as i32;
+   |                              ^ expected one of 8 possible tokens
+
+error: expected one of `!`, `.`, `::`, `;`, `?`, `else`, `{`, or an operator, found `,`
+  --> /home/runner/work/city-and-metro-community/city-and-metro-community/src-sim/skim.rs:54:25
+   |
+54 |             let s=s0+row, pb=row*nn, ob=row*n;
+   |                         ^ expected one of 8 possible tokens
+
+error: aborting due to 2 previous errors
+
+file:///home/runner/work/city-and-metro-community/city-and-metro-community/scripts/build-skim-kernel.mjs:26
+  if (r.status) throw Error(command + ' failed (' + r.status + ')');
+                      ^
+
+Error: rustc failed (1)
+    at run (file:///home/runner/work/city-and-metro-community/city-and-metro-community/scripts/build-skim-kernel.mjs:26:23)
+    at test (file:///home/runner/work/city-and-metro-community/city-and-metro-community/scripts/build-skim-kernel.mjs:43:9)
+    at file:///home/runner/work/city-and-metro-community/city-and-metro-community/scripts/build-skim-kernel.mjs:48:51
+    at ModuleJob.run (node:internal/modules/esm/module_job:325:25)
+    at async ModuleLoader.import (node:internal/modules/esm/loader:606:24)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+
+Node.js v20.20.2
+Built exact road kernel: 25895 bytes
+error: expected one of `!`, `(`, `.`, `::`, `;`, `<`, `?`, or `else`, found `,`
+  --> /home/runner/work/city-and-metro-community/city-and-metro-community/src-sim/skim.rs:37:30
+   |
+37 |         let nn=self.nn as i32,ne=self.ne as i32,na=self.na as i32,n=self.n as i32;
+   |                              ^ expected one of 8 possible tokens
+
+error: expected one of `!`, `.`, `::`, `;`, `?`, `else`, `{`, or an operator, found `,`
+  --> /home/runner/work/city-and-metro-community/city-and-metro-community/src-sim/skim.rs:54:25
+   |
+54 |             let s=s0+row, pb=row*nn, ob=row*n;
+   |                         ^ expected one of 8 possible tokens
+
+error: aborting due to 2 previous errors
+
+file:///home/runner/work/city-and-metro-community/city-and-metro-community/scripts/build-skim-kernel.mjs:26
+  if (r.status) throw Error(command + ' failed (' + r.status + ')');
+                      ^
+
+Error: rustc failed (1)
+    at run (file:///home/runner/work/city-and-metro-community/city-and-metro-community/scripts/build-skim-kernel.mjs:26:23)
+    at build (file:///home/runner/work/city-and-metro-community/city-and-metro-community/scripts/build-skim-kernel.mjs:31:5)
+    at async file:///home/runner/work/city-and-metro-community/city-and-metro-community/scripts/build-skim-kernel.mjs:49:8
+
+Node.js v20.20.2
