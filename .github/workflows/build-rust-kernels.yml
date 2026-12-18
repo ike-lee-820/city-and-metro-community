@@ -18,22 +18,21 @@ jobs:
       - name: 安装 wasm32 目标
         run: rustup target add wasm32-unknown-unknown
       - name: 道路内核 Rust 单元测试
-        run: node scripts/build-road-kernel.mjs --test 2>&1 | tee kernel-test.log
+        run: node scripts/build-road-kernel.mjs --test 2>&1 | tee kernel-test.txt
       - name: 地铁内核 Rust 单元测试
-        run: node scripts/build-skim-kernel.mjs --test 2>&1 | tee -a kernel-test.log
+        run: node scripts/build-skim-kernel.mjs --test 2>&1 | tee -a kernel-test.txt
       - name: 编译两个 Rust 内核
         run: |
-          node scripts/build-road-kernel.mjs
-          node scripts/build-skim-kernel.mjs
-          node scripts/build-road-kernel.mjs --check
-          node scripts/build-skim-kernel.mjs --check
-          ls -lh js/road-kernel.js js/skim-kernel.js
+          set -o pipefail
+          { node scripts/build-road-kernel.mjs; node scripts/build-skim-kernel.mjs;
+            node scripts/build-road-kernel.mjs --check; node scripts/build-skim-kernel.mjs --check;
+            ls -lh js/road-kernel.js js/skim-kernel.js; } 2>&1 | tee -a kernel-test.txt
       - name: 失败时回传诊断日志
         if: failure()
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add kernel-test.log || true
+          git add -f kernel-test.txt || true
           git commit -m 'CI: Rust 内核构建诊断日志 [skip actions]' || true
           git push || true
       - name: 回写生成文件
