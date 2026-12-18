@@ -1,47 +1,40 @@
 
 running 3 tests
-test tests::unreachable_and_reused_scratch_remain_clean ... ok
-test tests::invalid_graph_and_dynamic_inputs_are_rejected ... ok
 test tests::diamond_keeps_first_equal_path_and_float_rounding ... ok
+test tests::invalid_graph_and_dynamic_inputs_are_rejected ... ok
+test tests::unreachable_and_reused_scratch_remain_clean ... ok
 
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-warning: unused variable: `n`
-  --> /home/runner/work/city-and-metro-community/city-and-metro-community/src-sim/skim.rs:37:79
-   |
-37 |         let nn=self.nn as i32;let ne=self.ne as i32;let na=self.na as i32;let n=self.n as i32;
-   |                                                                               ^ help: if this is intentional, prefix it with an underscore: `_n`
-   |
-   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
 
-error[E0502]: cannot borrow `self.dtm` as immutable because it is also borrowed as mutable
-  --> /home/runner/work/city-and-metro-community/city-and-metro-community/src-sim/skim.rs:75:50
-   |
-75 |                         set(&mut self.dtm,v,(get(&self.dtm,u) as f64+get(&self.t_act,e) as f64) as f32);
-   |                         --- -------------        ^^^^^^^^^ immutable borrow occurs here
-   |                         |   |
-   |                         |   mutable borrow occurs here
-   |                         mutable borrow later used by call
+running 3 tests
+test tests::rejects_bad_graph ... ok
+test tests::wide_mode_uses_i32_storage ... ok
+test tests::tree_and_skim_match_javascript_semantics ... FAILED
 
-error[E0502]: cannot borrow `self.dkm` as immutable because it is also borrowed as mutable
-  --> /home/runner/work/city-and-metro-community/city-and-metro-community/src-sim/skim.rs:76:50
-   |
-76 |                         set(&mut self.dkm,v,(get(&self.dkm,u) as f64+get(&self.e_km,e) as f64) as f32);
-   |                         --- -------------        ^^^^^^^^^ immutable borrow occurs here
-   |                         |   |
-   |                         |   mutable borrow occurs here
-   |                         mutable borrow later used by call
+failures:
 
-error: aborting due to 2 previous errors; 1 warning emitted
+---- tests::tree_and_skim_match_javascript_semantics stdout ----
 
-For more information about this error, try `rustc --explain E0502`.
+thread 'tests::tree_and_skim_match_javascript_semantics' (2407) panicked at /home/runner/work/city-and-metro-community/city-and-metro-community/src-sim/skim.rs:130:9:
+assertion `left == right` failed
+  left: [4, 2]
+ right: [4, 4]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::tree_and_skim_match_javascript_semantics
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
 file:///home/runner/work/city-and-metro-community/city-and-metro-community/scripts/build-skim-kernel.mjs:26
   if (r.status) throw Error(command + ' failed (' + r.status + ')');
                       ^
 
-Error: rustc failed (1)
+Error: /home/runner/work/city-and-metro-community/city-and-metro-community/src-sim/.skim-kernel-tests-2375.exe failed (101)
     at run (file:///home/runner/work/city-and-metro-community/city-and-metro-community/scripts/build-skim-kernel.mjs:26:23)
-    at test (file:///home/runner/work/city-and-metro-community/city-and-metro-community/scripts/build-skim-kernel.mjs:43:9)
+    at test (file:///home/runner/work/city-and-metro-community/city-and-metro-community/scripts/build-skim-kernel.mjs:43:100)
     at file:///home/runner/work/city-and-metro-community/city-and-metro-community/scripts/build-skim-kernel.mjs:48:51
     at ModuleJob.run (node:internal/modules/esm/module_job:325:25)
     at async ModuleLoader.import (node:internal/modules/esm/loader:606:24)
