@@ -10,11 +10,13 @@
 cd cloudflare/worker
 npx wrangler login
 npx wrangler d1 list                                   # 确认实际 database_name
-npx wrangler d1 execute city-and-metro-saves --remote --file=./schema.sql   # 只需建表一次
-npx wrangler deploy                                    # 同时绑定自定义域
+npx wrangler d1 execute city-and-metro-saves --remote --file=./schema.sql   # 幂等，不清空已有存档
+npx wrangler deploy                                    # 同名部署，覆盖默认模板
 ```
 
-自定义域要求该 zone 在同一 Cloudflare 账号下，且 hostname 上没有已存在的 CNAME 记录。若已有 Worker 占用该自定义域，把 `wrangler.toml` 的 `name` 改成那个 Worker 的名字再部署。
+自定义域要求该 zone 在同一 Cloudflare 账号下，且 hostname 上没有已存在的 CNAME 记录。若已有 Worker 占用该自定义域，把 `wrangler.toml` 的 `name` 改成那个 Worker 的名字再部署，否则会新建 Worker 并因 hostname 已有记录而抢域失败。
+
+> 若打开 `https://metro.iobit.de5.net/api/health` 只看到 `Hello World`，说明域名绑到了 Cloudflare 默认模板 Worker，本服务的代码没部署上去。按上面的 `name` 要求执行 `npx wrangler deploy` 覆盖它，或在控制台把该 Worker 的代码替换为 `src/index.js` 全文并添加名为 `DB` 的 D1 绑定；部署后健康检查应返回 `{"ok":true,"service":"city-and-metro-cloud-save","d1":true}`。
 
 本地开发：`npx wrangler d1 execute city-and-metro-saves --local --file=./schema.sql`，再 `npx wrangler dev`。
 

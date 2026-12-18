@@ -79,6 +79,28 @@ npx wrangler deploy                                    # 按 routes 绑定自定
 
 Worker 正常时即便 401/500 也会显示具体错误文案；只有 `Failed to fetch` 属于网络/CORS/边缘策略层，与游戏存档逻辑无关，本地存档始终可用。
 
+### 域名只返回「Hello World」
+
+`Hello World` 是 Cloudflare 新建 Worker 的默认模板响应，说明 **`metro.iobit.de5.net` 已绑到一个空壳 Worker，云存档代码从未部署上去**。默认模板不带 CORS 头，所以客户端必然 `Failed to fetch`。必须把仓库里的 Worker 代码覆盖部署到**占着这个自定义域的那个 Worker**：
+
+**方式 A · wrangler（推荐）**
+```bash
+cd cloudflare/worker
+npx wrangler login
+# 1. 控制台 Workers & Pages 查看 metro.iobit.de5.net 绑在哪个 Worker，把 wrangler.toml 的 name 改成它
+# 2. 确认 D1 数据库名：npx wrangler d1 list
+npx wrangler d1 execute city-and-metro-saves --remote --file=./schema.sql   # 幂等，不清空已有存档
+npx wrangler deploy                                    # 同名部署，直接替换 Hello World 模板
+```
+`name` 必须与已绑定域名的 Worker 一致，否则会新建 Worker 并因 hostname 已有记录而抢域失败。
+
+**方式 B · 控制台**（不用 wrangler）
+1. Workers & Pages → 打开绑定 `metro.iobit.de5.net` 的 Worker → **编辑代码**，把 `cloudflare/worker/src/index.js` 全文粘贴替换默认模板 → 部署
+2. 该 Worker → 设置 → 绑定 → 添加 → **D1 数据库**：变量名填 `DB`，数据库选 ID 为 `f68972da-ced7-4e48-b3b9-dee138a96ced` 的那个
+3. Cloudflare 控制台 → D1 → 选中该库 → Console，粘贴 `cloudflare/worker/schema.sql` 执行
+
+部署完再打开 `https://metro.iobit.de5.net/api/health`，必须返回 `{"ok":true,"service":"city-and-metro-cloud-save","d1":true}` 且响应头含 `access-control-allow-origin: *`；只看到 `Hello World` 就说明第 1 步没生效（部署到了另一个 Worker）。新版客户端点「测试连接」也会直接提示「响应的不是云存档 Worker」。
+
 ## GitHub Actions 构建固定签名 release 产物
 
 推送 `main`、打 `v*` 标签或手动运行 workflow 触发 `.github/workflows/build-clients.yml`，**只输出两个 release 产物**：

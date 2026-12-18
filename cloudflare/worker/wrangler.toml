@@ -1,3 +1,5 @@
+# 若 metro.iobit.de5.net 已绑到某个默认 Hello World Worker，把 name 改成那个 Worker 的名字，
+# 再 npx wrangler deploy 即可覆盖模板；名字不一致会新建 Worker 并因 hostname 已有记录而抢域失败。
 name = "city-and-metro-cloud-save"
 main = "src/index.js"
 compatibility_date = "2026-10-17"

@@ -91,7 +91,16 @@
     },
     generateCode: function () { cfg.code = newCode(); persist(); emit(); return cfg.code; },
     clearCode: function () { cfg.code = ''; mapping = {}; persist(); persistMap(); emit(); },
-    health: function () { return request('/api/health'); },
+    health: function () {
+      return request('/api/health').then(function (r) {
+        // 域名若绑到 Cloudflare 默认模板 Worker，会返回 "Hello World" 文本；
+        // 此时 res.ok=true 但云存档服务其实没部署，不能报「连接正常」。
+        if (!r || r.ok !== true || r.service !== 'city-and-metro-cloud-save') {
+          throw new Error('该域名当前响应的不是云存档 Worker（可能是默认 Hello World 模板或错误页）。请把仓库 cloudflare/worker 的代码部署到绑定 metro.iobit.de5.net 的 Worker，确认 D1 binding 为 DB 后再测试。');
+        }
+        return r;
+      });
+    },
     list: function () { return request('/api/saves').then(function (r) { return r.saves || []; }); },
     upload: async function (slotId) {
       var info = CM.Save.slotInfo(slotId);
