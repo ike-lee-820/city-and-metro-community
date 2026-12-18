@@ -38,15 +38,27 @@ node scripts/build.mjs      # 生成 dist/ 并执行原版全套资源校验
 
 ## 云存档（Cloudflare Worker + D1）
 
+服务域名**强制绑定 `https://metro.iobit.de5.net`，不能更换**，客户端已内置该地址，无需填写；面板里「服务地址」为只读。
+
+D1 数据库已存在，配置写在 `cloudflare/worker/wrangler.toml`：
+
+| 项 | 值 | 说明 |
+| --- | --- | --- |
+| `binding` | `DB` | 必须与 Worker 代码的 `env.DB` 一致，**留空会返回「D1 数据库未绑定」** |
+| `database_id` | `f68972da-ced7-4e48-b3b9-dee138a96ced` | 已有数据库，不要再 `d1 create` |
+| `[[routes]]` | `metro.iobit.de5.net` + `custom_domain = true` | Worker 作为该 hostname 的 origin，CF 自动建 DNS 与证书 |
+
 ```bash
 cd cloudflare/worker
 npx wrangler login
-npx wrangler d1 create city-and-metro-saves        # 把输出 ID 填入 wrangler.toml
-npx wrangler d1 execute city-and-metro-saves --remote --file=./schema.sql
-npx wrangler deploy
+npx wrangler d1 list                                   # 若库名不同，先确认实际 database_name
+npx wrangler d1 execute city-and-metro-saves --remote --file=./schema.sql   # 只需建表一次
+npx wrangler deploy                                    # 按 routes 绑定自定义域
 ```
 
-部署后在「社区版设置 → 云存档」填入 Worker 地址（如 `https://xxx.workers.dev`），点「生成新同步码」，把同一同步码填到其他设备即可。同步码不会上传明文，服务端只存其 SHA-256。
+自定义域要求该域名所在 zone 在同一 Cloudflare 账号下，且该 hostname 没有已存在的 CNAME 记录。若面板里已有 Worker 占用了这个自定义域，把 `wrangler.toml` 的 `name` 改成那个 Worker 的名字再部署，避免另建 Worker 抢域。
+
+部署后在「社区版设置 → 云存档」点「生成新同步码」，把同一同步码填到其他设备即可。同步码不会上传明文，服务端只存其 SHA-256。
 
 - 「立即同步」：云端较新的存档下载为**新的本地手动存档**，本地较新的存档上传；不覆盖、不删除任何本地进度，冲突只提示。
 - 开启自动同步后，本地保存成功约 12 秒节流上传最新存档；离线时静默失败，恢复联网后重试。

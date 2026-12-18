@@ -4,14 +4,17 @@
 
 ## 部署
 
+服务域名**强制绑定 `metro.iobit.de5.net`，不能更换**（`wrangler.toml` 的 `[[routes]]` + `custom_domain = true`）。D1 数据库已存在：`database_id = f68972da-ced7-4e48-b3b9-dee138a96ced`，`binding = "DB"` 对应代码里的 `env.DB`，**binding 留空会报「D1 数据库未绑定」**。
+
 ```bash
 cd cloudflare/worker
 npx wrangler login
-npx wrangler d1 create city-and-metro-saves
-# 把输出的 database_id 填进 wrangler.toml 的 [[d1_databases]]
-npx wrangler d1 execute city-and-metro-saves --remote --file=./schema.sql
-npx wrangler deploy
+npx wrangler d1 list                                   # 确认实际 database_name
+npx wrangler d1 execute city-and-metro-saves --remote --file=./schema.sql   # 只需建表一次
+npx wrangler deploy                                    # 同时绑定自定义域
 ```
+
+自定义域要求该 zone 在同一 Cloudflare 账号下，且 hostname 上没有已存在的 CNAME 记录。若已有 Worker 占用该自定义域，把 `wrangler.toml` 的 `name` 改成那个 Worker 的名字再部署。
 
 本地开发：`npx wrangler d1 execute city-and-metro-saves --local --file=./schema.sql`，再 `npx wrangler dev`。
 

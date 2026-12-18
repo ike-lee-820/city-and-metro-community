@@ -89,16 +89,19 @@
   var sCloud = section('云存档（Cloudflare Worker + D1）');
   var cRow1 = row();
   cRow1.appendChild(el('label', null, '服务地址'));
-  var endpoint = el('input', 'cm-input'); endpoint.type = 'url'; endpoint.placeholder = 'https://xxx.workers.dev';
+  var endpoint = el('input', 'cm-input'); endpoint.type = 'url'; endpoint.readOnly = true;
+  endpoint.value = C ? C.endpoint : 'https://metro.iobit.de5.net';
+  endpoint.title = '域名强制绑定，不能更换';
   endpoint.setAttribute('data-no-i18n', ''); cRow1.appendChild(endpoint); sCloud.appendChild(cRow1);
+  sCloud.appendChild(el('p', 'cm-note', '域名强制绑定 metro.iobit.de5.net，不能更换；只需填写同步码。'));
   var cRow2 = row();
   cRow2.appendChild(el('label', null, '同步码'));
   var code = el('input', 'cm-input'); code.type = 'text'; code.setAttribute('data-no-i18n', '');
   cRow2.appendChild(code); sCloud.appendChild(cRow2);
   var cRow3 = row();
-  cRow3.appendChild(button('保存配置', 'primary', function () {
-    if (C) C.setConfig({ endpoint: endpoint.value, code: code.value.trim() });
-    setStatus('已保存配置', 'ok');
+  cRow3.appendChild(button('保存同步码', 'primary', function () {
+    if (C) C.setConfig({ code: code.value.trim() });
+    setStatus('已保存同步码', 'ok');
   }));
   cRow3.appendChild(button('生成新同步码', '', function () {
     if (C) { code.value = C.generateCode(); setStatus('已生成新同步码，请在其他设备填入同一同步码', 'ok'); }
@@ -168,7 +171,7 @@
   function refreshCloud() {
     if (!C) return;
     var s = C.status();
-    if (document.activeElement !== endpoint) endpoint.value = s.endpoint;
+    endpoint.value = s.endpoint;
     if (document.activeElement !== code) code.value = s.code;
     autoBtn.textContent = '自动同步：' + (s.auto ? '开' : '关');
     if (s.lastError && !statusBox.textContent) setStatus('上次错误：' + s.lastError, 'err');

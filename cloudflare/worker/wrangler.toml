@@ -2,16 +2,21 @@ name = "city-and-metro-cloud-save"
 main = "src/index.js"
 compatibility_date = "2026-10-17"
 
-# 把 database_id 换成 `npx wrangler d1 create city-and-metro-saves` 输出的 ID
+# 域名强制绑定，不能更换：Custom Domain 让 Worker 成为该 hostname 的 origin，
+# Cloudflare 自动创建 DNS 记录并签发证书，不需要 workers.dev 地址。
+[[routes]]
+pattern = "metro.iobit.de5.net"
+custom_domain = true
+
+# binding 必须是 "DB"：Worker 代码通过 env.DB 访问 D1；留空会返回「D1 数据库未绑定」。
 [[d1_databases]]
 binding = "DB"
 database_name = "city-and-metro-saves"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "f68972da-ced7-4e48-b3b9-dee138a96ced"
 
 [vars]
 # 单存档 8 MB / 每账号 50 个存档 / 每账号 100 MB（在 src/index.js 中作为默认值，可按需修改）
 
-# 部署：
-#   npx wrangler d1 create city-and-metro-saves
+# 部署（D1 数据库已存在，不需要再 d1 create）：
 #   npx wrangler d1 execute city-and-metro-saves --remote --file=./schema.sql
 #   npx wrangler deploy

@@ -6,7 +6,9 @@
 (function (CM) {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   var KEY = 'cm1.community.cloud', MAP_KEY = 'cm1.community.cloudmap';
-  var cfg = { endpoint: '', code: '', auto: true };
+  // 服务域名强制绑定，不能更换；客户端只保存同步码与自动同步开关。
+  var ENDPOINT = 'https://metro.iobit.de5.net';
+  var cfg = { code: '', auto: true };
   var runtime = { lastSync: 0, lastError: '', busy: false, pending: 0 };
   try { var s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) for (var k in cfg) if (s[k] !== undefined) cfg[k] = s[k]; } catch (e) {}
   try { var m = JSON.parse(localStorage.getItem(MAP_KEY) || 'null'); } catch (e) { m = null; }
@@ -23,14 +25,9 @@
     (window.crypto || window.msCrypto).getRandomValues(b);
     return base64url(b);
   }
-  function configured() { return !!(cfg.endpoint && cfg.code); }
-  function cleanEndpoint(value) {
-    value = String(value || '').trim().replace(/\/+$/, '');
-    if (!/^https?:\/\//i.test(value)) return '';
-    return value;
-  }
+  function configured() { return !!cfg.code; }
   async function request(path, opts) {
-    if (!configured()) throw new Error('请先填写云存档服务地址与同步码');
+    if (!configured()) throw new Error('请先生成或填写同步码');
     opts = opts || {};
     var headers = { Authorization: 'Bearer ' + cfg.code };
     if (opts.body) headers['Content-Type'] = 'application/json';
@@ -38,7 +35,7 @@
     var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var timer = ctl ? setTimeout(function () { ctl.abort(); }, 20000) : 0;
     try {
-      var res = await fetch(cfg.endpoint + path, {
+      var res = await fetch(ENDPOINT + path, {
         method: opts.method || 'GET', headers: headers, body: opts.body,
         signal: ctl ? ctl.signal : undefined, cache: 'no-store'
       });
@@ -68,17 +65,18 @@
   }
   function status() {
     return {
-      configured: configured(), endpoint: cfg.endpoint, code: cfg.code, auto: cfg.auto,
+      configured: configured(), endpoint: ENDPOINT, code: cfg.code, auto: cfg.auto,
       lastSync: runtime.lastSync, lastError: runtime.lastError, busy: runtime.busy,
       mapped: Object.keys(mapping).length
     };
   }
   var Cloud = CM.CloudSave = {
+    endpoint: ENDPOINT,
     status: status,
-    config: function () { return { endpoint: cfg.endpoint, code: cfg.code, auto: cfg.auto }; },
+    config: function () { return { endpoint: ENDPOINT, code: cfg.code, auto: cfg.auto }; },
     setConfig: function (next) {
       if (!next || typeof next !== 'object') return status();
-      if (next.endpoint !== undefined) cfg.endpoint = cleanEndpoint(next.endpoint);
+      // endpoint 为强制绑定项，不接受任何覆盖。
       if (next.code !== undefined) cfg.code = String(next.code || '').trim();
       if (next.auto !== undefined) cfg.auto = !!next.auto;
       runtime.lastError = ''; persist(); emit(); return status();
@@ -111,7 +109,7 @@
       });
     },
     sync: async function () {
-      if (!configured()) throw new Error('请先填写云存档服务地址与同步码');
+      if (!configured()) throw new Error('请先生成或填写同步码');
       if (runtime.busy) return { skipped: true };
       runtime.busy = true; runtime.lastError = ''; emit();
       var result = { uploaded: 0, downloaded: 0, conflicts: 0, errors: [] };

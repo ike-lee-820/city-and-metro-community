@@ -32,7 +32,7 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return fail('Not found', 404);
-    if (!env.DB) return fail('D1 数据库未绑定', 500);
+    if (!env.DB) return fail('D1 数据库未绑定：请把 [[d1_databases]] 的 binding 设为 DB（代码用 env.DB 访问）', 500);
 
     if (url.pathname === '/api/health' && request.method === 'GET') {
       return reply({ ok: true, service: 'city-and-metro-cloud-save', version: 1, d1: true });
