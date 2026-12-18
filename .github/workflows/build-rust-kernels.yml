@@ -18,9 +18,13 @@ jobs:
       - name: 安装 wasm32 目标
         run: rustup target add wasm32-unknown-unknown
       - name: 道路内核 Rust 单元测试
-        run: node scripts/build-road-kernel.mjs --test 2>&1 | tee kernel-test.txt
+        run: |
+          set -o pipefail
+          node scripts/build-road-kernel.mjs --test 2>&1 | tee kernel-test.txt
       - name: 地铁内核 Rust 单元测试
-        run: node scripts/build-skim-kernel.mjs --test 2>&1 | tee -a kernel-test.txt
+        run: |
+          set -o pipefail
+          node scripts/build-skim-kernel.mjs --test 2>&1 | tee -a kernel-test.txt
       - name: 编译两个 Rust 内核
         run: |
           set -o pipefail

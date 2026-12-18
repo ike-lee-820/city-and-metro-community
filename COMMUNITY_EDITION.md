@@ -26,6 +26,7 @@
 5. **客户端与 CI**：新增 `desktop/electron-main.cjs`（本地 127.0.0.1 静态服务 + Electron 窗口）、`capacitor.config.json`、`package.json`、`.github/workflows/build-clients.yml` 与 `publish-release.yml`、`scripts/patch-android-signing.mjs`。只输出固定签名的 release APK 与 EXE：密钥与代码签名证书仅存于 GitHub Actions Secrets，仓库内不含私钥，每次构建复用同一套密钥。
 6. 入口 `index.html` 新增上述样式与脚本引用，加载器改为加载全部样式表（此前只读首个 `<link>`，导致 `css/community.css` 未生效、设置面板与云存档入口不可见）；`scripts/build.mjs` 增加把 `sw.js` 复制进 `dist` 的步骤；`scripts/verify-game.mjs` 给社区样式表也加版本哈希。
 7. **启动流畅度**：`js/offline-runtime.js` 的后台缓存改为每批 2 个、间隔 300ms、进度事件 250ms 节流；`sw.js` 不再对每个请求重复写入缓存，版本清单改网络优先；主菜单入口通过包装 `showStart` 注入，无常驻 DOM 观察器。
+8. **Rust 计算内核与显示性能**：新增 `src-sim/skim.rs` / `src-sim/skim-worker.js` / `scripts/build-skim-kernel.mjs`，把原版 `metroTree`（地铁广义成本最短路）用 Rust 重写为 WASM 内核 `js/skim-kernel.js`，与原版已有的 `src-sim/road.rs` 一起承担模拟层最重的数值计算。**逐位等价、不改任何玩法规则**：不启用快速数学、不重排求和，f32 舍入与最小堆平局顺序均按 JS 语义；`scripts/test-skim-kernel.mjs` 用 6 组随机线网逐字节比对 Rust 输出与原版 JS 函数。`js/sim.js` 只新增内核接入分支，WASM 不可用或内核异常时完整退回原版 JS 路径；交通缓存源码指纹 `js/sim-stamp.js` 相应更新。新增 `js/display-perf.js` 缓存 Canvas 文本测量并给全屏画布加 `contain` 提示，界面结构、颜色与绘制内容不变；`.github/workflows/build-rust-kernels.yml` 可在 CI 重建内核并跑 Rust 单元测试。
 
 ## 云存档与合规边界
 
