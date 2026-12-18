@@ -35,17 +35,39 @@
     const roman=window.pinyinPro?window.pinyinPro.pinyin(stem,{toneType:'none',type:'array'}).map(x=>x.charAt(0).toUpperCase()+x.slice(1)).join(''):stem;
     return roman+(tail?' '+tail:'');
   }
-  function initNames(){
-    if(namesReady||!CM.MAPS)return;namesReady=true;
-    for(const m of Object.values(CM.MAPS)){
-      const list=[...(m.geo.names||[]),...(m.data.landmarks||[]).map(x=>x.name),...(m.data.regions||[]).flatMap(x=>[x.name,...(x.streets||[]),...(x.district||[])]),...(m.data.facilities||[]).flatMap(x=>[x.n,x.label]),...((m.data.bgViz&&m.data.bgViz.ferries)||[]).map(x=>x.name),...(m.data.districtLabels||[]).map(x=>x[0]),...Object.keys(m.data.roadYears||{}),...Object.keys(m.data.bridgeYears||{}),...(m.data.places||[]).map(x=>Array.isArray(x)?x[0]:x.name)];
-      if(m.data.defaultRegion)list.push(m.data.defaultRegion.name);
-      for(const task of m.data.histTasks||[])for(const anchor of task.anchors||[])list.push(anchor.name);
-      for(const raw of list)if(typeof raw==='string')for(const s of new Set([raw,raw.replace(/（.*?）/g,'').trim(),CM.U.stationLabel(raw)]))if(hasHan(s)&&s.length>1&&s.length<80&&!en[s]){
-        names.set(s,null);nameLengths.set(s[0],Math.max(nameLengths.get(s[0])||0,s.length));
-      }
+  function addNames(m){
+    const list=[...(m.geo.names||[]),...(m.data.landmarks||[]).map(x=>x.name),...(m.data.regions||[]).flatMap(x=>[x.name,...(x.streets||[]),...(x.district||[])]),...(m.data.facilities||[]).flatMap(x=>[x.n,x.label]),...((m.data.bgViz&&m.data.bgViz.ferries)||[]).map(x=>x.name),...(m.data.districtLabels||[]).map(x=>x[0]),...Object.keys(m.data.roadYears||{}),...Object.keys(m.data.bridgeYears||{}),...(m.data.places||[]).map(x=>Array.isArray(x)?x[0]:x.name)];
+    if(m.data.defaultRegion)list.push(m.data.defaultRegion.name);
+    for(const task of m.data.histTasks||[])for(const anchor of task.anchors||[])list.push(anchor.name);
+    for(const raw of list)if(typeof raw==='string')for(const s of new Set([raw,raw.replace(/（.*?）/g,'').trim(),CM.U.stationLabel(raw)]))if(hasHan(s)&&s.length>1&&s.length<80&&!en[s]){
+      names.set(s,null);nameLengths.set(s[0],Math.max(nameLengths.get(s[0])||0,s.length));
     }
   }
+  function initNames(){
+    if(namesReady||!CM.MAPS)return;namesReady=true;
+    for(const m of Object.values(CM.MAPS))addNames(m);
+  }
+  // 空闲分片预热：逐地图填充地名表，每个时间片 <=6ms，避免启动期长任务卡住主线程。
+  // 先置 namesReady，防止分片中途 english() 回退到同步全量构建；未填到的词条暂时按需音译，几帧后补齐。
+  let namesIdleBusy=false;
+  function initNamesIdle(schedule){
+    if(namesReady||!CM.MAPS||namesIdleBusy)return false;
+    namesIdleBusy=true;namesReady=true;
+    const maps=Object.values(CM.MAPS);let i=0;
+    const step=function(){
+      const t0=performance.now();
+      while(i<maps.length){addNames(maps[i++]);if(performance.now()-t0>6)break;}
+      if(i<maps.length)schedule(step);else namesIdleBusy=false;
+    };
+    step();
+    return true;
+  }
+  function initTemplates(){
+    if(templates)return;
+    templates=Object.entries(en).filter(([k])=>/\{[\w.]+\}/.test(k)).map(([key,target])=>{const core=key.trim();if(core!==key){key=core;target=target.trim();}const keys=[];let last=0,pattern='^';for(const m of key.matchAll(/\{([\w.]+)\}/g)){pattern+=key.slice(last,m.index).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(.+?)';keys.push(m[1]);last=m.index+m[0].length;}pattern+=key.slice(last).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$';return {re:new RegExp(pattern),keys,target,weight:key.replace(/\{[\w.]+\}/g,'').length};}).sort((a,b)=>b.weight-a.weight);
+  }
+  function initTraditional(){if(window.OpenCC&&!traditional)traditional=window.OpenCC.Converter({from:'cn',to:'tw'});}
+  function initCaches(){for(const lang of allowed)if(!caches.has(lang))caches.set(lang,new Map());}
   function addToTrie(root,source,target){
     let n=root;for(let i=0;i<source.length;i++){const c=source[i];if(!n.has(c))n.set(c,new Map());n=n.get(c);}n.out=target;
   }
@@ -139,11 +161,14 @@
   let applied=false,pass=0;
   function prewarm(){
     // 21 张地图的地名表、词典 trie、繁体转换器与英文模板都在空闲时预先构建。
-    initNames();initTrie();
-    if(!templates)templates=Object.entries(en).filter(([k])=>/\{[\w.]+\}/.test(k)).map(([key,target])=>{const core=key.trim();if(core!==key){key=core;target=target.trim();}const keys=[];let last=0,pattern='^';for(const m of key.matchAll(/\{([\w.]+)\}/g)){pattern+=key.slice(last,m.index).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(.+?)';keys.push(m[1]);last=m.index+m[0].length;}pattern+=key.slice(last).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$';return {re:new RegExp(pattern),keys,target,weight:key.replace(/\{[\w.]+\}/g,'').length};}).sort((a,b)=>b.weight-a.weight);
-    if(window.OpenCC&&!traditional)traditional=window.OpenCC.Converter({from:'cn',to:'tw'});
-    for(const lang of allowed)if(!caches.has(lang))caches.set(lang,new Map());
+    initNames();initTrie();initTemplates();initTraditional();initCaches();
     return {names:names.size,phrases:trie.size,templates:templates.length,caches:caches.size};
+  }
+  // 分片版：地名表按空闲分片构建，其余小结构同步初始化（合计通常 <10ms）。
+  function prewarmIdle(schedule){
+    const sliced=initNamesIdle(schedule);
+    initTrie();initTemplates();initTraditional();initCaches();
+    return {mode:sliced?'idle':'sync',names:names.size,phrases:trie.size,templates:templates.length,caches:caches.size};
   }
   function apply(next){
     if(!allowed.includes(next))next='zh-CN';
@@ -166,7 +191,7 @@
     };
     requestAnimationFrame(step);
   }
-  CM.I18n={text,get:()=>language,apply,localize,prewarm,name:nameEnglish,search:s=>(String(s)+' '+text(String(s))).toLowerCase(),on(fn){listeners.add(fn);return()=>listeners.delete(fn);},missing:()=>[...missing],stats:()=>({language,caches:[...caches].map(([k,v])=>[k,v.size]),names:names.size,trie:trie?trie.size:0,templates:templates?templates.length:0})};
+  CM.I18n={text,get:()=>language,apply,localize,prewarm,prewarmIdle,name:nameEnglish,search:s=>(String(s)+' '+text(String(s))).toLowerCase(),on(fn){listeners.add(fn);return()=>listeners.delete(fn);},missing:()=>[...missing],stats:()=>({language,caches:[...caches].map(([k,v])=>[k,v.size]),names:names.size,trie:trie?trie.size:0,templates:templates?templates.length:0})};
   if(typeof document==='undefined')return;
   // Translate newly constructed controls before callers measure or attach them.
   const h=CM.U.h;CM.U.h=function(){const el=h.apply(this,arguments);localize(el);return el;};

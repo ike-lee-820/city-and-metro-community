@@ -24230,4 +24230,6 @@ Object.assign(window.CM.I18N_EN, {
  "渲染后端": "Renderer",
   "优先 WebGPU": "Prefer WebGPU",
   "WebGPU 绘制动态交通并合成画面，城市场景使用 WebGL 2。不支持时自动回退，可在渲染统计中查看。": "WebGPU renders traffic and composites the frame. WebGL 2 draws the city and takes over if needed. Check Rendering stats for the active backend.",
+  "云存档": "Cloud Save",
+  "存档保存在本机浏览器；本修改版已支持云存档，点「云存档」生成同步码即可多设备同步。请及时保存游戏并导出备份。": "Saves are kept in this browser. This community build supports cloud saves: open Cloud Save and generate a sync code to sync across devices. Save often and export a backup too.",
 });

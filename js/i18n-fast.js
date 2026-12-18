@@ -21,12 +21,15 @@
     return result;
   };
   function idle(fn) {
-    if (window.requestIdleCallback) return window.requestIdleCallback(fn, { timeout: 4000 });
-    return setTimeout(fn, 1500);
+    if (window.requestIdleCallback) return window.requestIdleCallback(fn, { timeout: 1500 });
+    return setTimeout(fn, 16);
   }
   function warm() {
     if (!CM.MAPS) { idle(warm); return; }
-    try { stats.prewarm = I.prewarm ? I.prewarm() : null; }
+    try {
+      // 分片构建地名表：单次不超过 6ms，不再出现整段同步长任务。
+      stats.prewarm = I.prewarmIdle ? I.prewarmIdle(idle) : (I.prewarm ? I.prewarm() : null);
+    }
     catch (e) { stats.prewarm = { error: String(e && e.message || e) }; }
   }
   window.addEventListener('metro-ready', function () { idle(warm); }, { once: true });

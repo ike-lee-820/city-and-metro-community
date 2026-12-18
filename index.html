@@ -204,6 +204,7 @@
   <script src="js/offline-runtime.js"></script>
   <script src="js/cloud-save.js"></script>
   <script src="js/community-panel.js"></script>
+  <script src="js/cloud-entry.js"></script>
   <script src="js/main.js"></script>
   </template>
   <script>
@@ -224,7 +225,8 @@
     retry.textContent = msg('重新加载','重新載入','Reload');
     retry.onclick = () => location.reload();
     let count = 0, stopped = false, timer;
-    const total = files.length + 2; // 脚本、样式表、菜单就绪
+    const sheets = [...source.querySelectorAll('link[rel=stylesheet]')];
+    const total = files.length + sheets.length + 1; // 脚本、全部样式表、菜单就绪
     function fail(name) {
       if (stopped) return;
       stopped = true; clearTimeout(timer);
@@ -253,15 +255,17 @@
     window.addEventListener('metro-ready',loaded,{once:true});
     window.addEventListener('metro-failed',() => fail(''),{once:true});
     guard();
-    const style = source.querySelector('link');
-    const sheet = document.createElement('link');
-    sheet.rel = 'stylesheet'; sheet.href = style.getAttribute('href');
-    sheet.onerror = () => fail(sheet.href);
     const main = files.pop();
-    let styled = false, scriptsReady = false;
-    const start = () => { if (!stopped && styled && scriptsReady) load(main); };
-    sheet.onload = () => { styled = true; loaded(); start(); };
-    document.head.appendChild(sheet);
+    let styled = 0, scriptsReady = false;
+    const start = () => { if (!stopped && styled === sheets.length && scriptsReady) load(main); };
+    // 社区版样式表必须与主样式表一起加载，否则设置面板与云存档入口没有定位和层级。
+    for (const sourceSheet of sheets) {
+      const sheet = document.createElement('link');
+      sheet.rel = 'stylesheet'; sheet.href = sourceSheet.getAttribute('href');
+      sheet.onerror = () => fail(sheet.href);
+      sheet.onload = () => { styled++; loaded(); start(); };
+      document.head.appendChild(sheet);
+    }
     function load(node) {
       const script = document.createElement('script');
       script.async = false;

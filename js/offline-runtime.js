@@ -15,9 +15,16 @@
   var state = { embedded: embedded, swSupported: swSupported, total: 0, done: 0, failed: 0, running: false, complete: false };
   var queue = [];
 
-  function emit() {
-    try { window.dispatchEvent(new CustomEvent('cm:offlineprogress', { detail: progress() })); } catch (e) {}
-    if (CM.CommunityPanel && CM.CommunityPanel.refreshOffline) CM.CommunityPanel.refreshOffline();
+  var lastEmit = 0, emitTimer = 0;
+  function emit(force) {
+    var fire = function () {
+      lastEmit = Date.now();
+      try { window.dispatchEvent(new CustomEvent('cm:offlineprogress', { detail: progress() })); } catch (e) {}
+    };
+    var now = Date.now(), gap = now - lastEmit;
+    // 进度事件最多每 250ms 一次，避免每批下载都触发面板重排；开始/结束立即通知。
+    if (force || gap >= 250) { clearTimeout(emitTimer); emitTimer = 0; fire(); }
+    else if (!emitTimer) emitTimer = setTimeout(function () { emitTimer = 0; fire(); }, 250 - gap);
   }
   function progress() { return { embedded: embedded, swSupported: swSupported, total: state.total, done: state.done, failed: state.failed, running: state.running, complete: state.complete, percent: state.total ? Math.floor(state.done * 100 / state.total) : (embedded ? 100 : 0) }; }
   function save() { try { localStorage.setItem(KEY, JSON.stringify({ done: state.done, complete: state.complete })); } catch (e) {} }
@@ -50,21 +57,23 @@
   }
   async function pump() {
     if (state.running || state.complete || !queue.length || !('caches' in window)) return;
-    state.running = true; emit();
+    state.running = true; emit(true);
     try {
-      var cache = await caches.open(CACHE);
+      var cache = await caches.open(CACHE), sinceSave = 0;
       while (queue.length) {
-        var batch = queue.splice(0, 3);
+        var batch = queue.splice(0, 2);
         await Promise.all(batch.map(async function (f) {
-          try { await cache.add(new Request(f, { cache: 'reload' })); state.done++; }
+          try { await cache.add(f); state.done++; }
           catch (e) { state.failed++; }
         }));
-        save(); emit();
-        await new Promise(function (r) { setTimeout(r, 0); }); // 每批让出主线程，不阻塞游戏帧
+        if (++sinceSave >= 8) { save(); sinceSave = 0; }
+        emit();
+        // 低频小批：每批之间留 300ms，不与首屏渲染、模拟计算抢 IO 与带宽。
+        await new Promise(function (r) { setTimeout(r, 300); });
       }
       state.complete = true; save();
     } catch (e) { /* 缓存不可用时仍可按原版方式在线游玩 */ }
-    finally { state.running = false; emit(); }
+    finally { state.running = false; emit(true); }
   }
   var Runtime = CM.OfflineRuntime = {
     progress: progress,

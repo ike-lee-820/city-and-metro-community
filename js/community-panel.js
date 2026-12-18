@@ -41,8 +41,8 @@
   badge.appendChild(document.createTextNode(' · ')); badge.appendChild(link);
   document.body.appendChild(badge);
 
-  var fab = el('button', 'cm-fab', '社');
-  fab.type = 'button'; fab.title = '社区版设置'; fab.setAttribute('aria-label', '社区版设置');
+  var fab = el('button', 'cm-fab', '云存档 · 设置');
+  fab.type = 'button'; fab.title = '云存档与社区版设置'; fab.setAttribute('aria-label', '云存档与社区版设置');
   document.body.appendChild(fab);
 
   var panel = el('div', 'cm-panel'); panel.hidden = true;
@@ -72,7 +72,9 @@
   lRow.appendChild(lSeg); sLang.appendChild(lRow);
   var lNote = el('p', 'cm-note'); sLang.appendChild(lNote);
   var lRow2 = row();
-  lRow2.appendChild(button('预热译文缓存', '', function () { if (I) { I.prewarm(); updateLangNote(); } }));
+  lRow2.appendChild(button('预热译文缓存', '', function () {
+    if (I) { if (I.prewarmIdle) I.prewarmIdle(function (fn) { setTimeout(fn, 16); }); else I.prewarm(); updateLangNote(); }
+  }));
   sLang.appendChild(lRow2);
   body.appendChild(sLang);
 
@@ -197,6 +199,14 @@
     }, function (e) { list.innerHTML = ''; list.appendChild(el('p', 'cm-note', '读取云端列表失败：' + e.message)); });
   }
   function open() { panel.hidden = false; updateDeviceNote(); updateLangNote(); refreshOffline(); refreshCloud(); refreshList(); }
+  function openCloud() {
+    open();
+    try {
+      var target = sCloud.getBoundingClientRect(), box = body.getBoundingClientRect();
+      body.scrollTop += target.top - box.top - 6;
+      code.focus({ preventScroll: true });
+    } catch (e) {}
+  }
   function closePanel() { panel.hidden = true; }
   fab.addEventListener('click', function () { panel.hidden ? open() : closePanel(); });
   close.addEventListener('click', closePanel);
@@ -207,7 +217,7 @@
   window.addEventListener('cm:cloudstatus', refreshCloud);
 
   CM.CommunityPanel = {
-    open: open, close: closePanel, toggle: function () { panel.hidden ? open() : closePanel(); },
+    open: open, openCloud: openCloud, close: closePanel, toggle: function () { panel.hidden ? open() : closePanel(); },
     refreshOffline: refreshOffline, refreshCloud: refreshCloud, refreshList: refreshList
   };
   updateDeviceNote(); updateLangNote(); refreshOffline(); refreshCloud();

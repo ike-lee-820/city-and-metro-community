@@ -21,7 +21,9 @@ const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // Give executable entry scripts a new URL whenever their contents change.
 export function deploymentEntry(source, manifest) {
-  const html = source.replace('href="css/style.css"', 'href="css/style.css?v=' + manifest.hashes['css/style.css'].slice(0,16) + '"').replace(/<script src="(js\/[^"]+)"([^>]*)>/g, (tag, file, attrs) => {
+  const html = source.replace('href="css/style.css"', 'href="css/style.css?v=' + manifest.hashes['css/style.css'].slice(0,16) + '"')
+    .replace('href="css/community.css"', 'href="css/community.css?v=' + manifest.hashes['css/community.css'].slice(0,16) + '"')
+    .replace(/<script src="(js\/[^"]+)"([^>]*)>/g, (tag, file, attrs) => {
     const hash = manifest.hashes[file];
     if (!hash || attrs.includes('application/city-metro-geo')) return tag;
     return '<script src="' + file + '?v=' + hash.slice(0, 16) + '"' + attrs + '>';
