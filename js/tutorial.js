@@ -351,7 +351,7 @@
       if (gname && gname !== group) { group = gname; box.appendChild(h('div', { class: 'co-lg tiny muted' }, gname)); }
       const done = g.tutorial.done.indexOf(s.id) >= 0, n = MAIN.indexOf(s);
       box.appendChild(h('button', { class: 'co-li' + (i === idx ? ' on' : '') + (done ? ' done' : ''), onclick: function () { go(i); } },
-        h('span', { class: 'co-li-n' }, done ? ic('check', 12) : (s.info ? 'i' : s.final ? '★' : s.ext ? '+' : String(n + 1))), h('span', null, s.title)));
+        h('span', { class: 'co-li-n' }, done ? ic('check', 12) : (s.info ? 'i' : s.final ? '◆' : s.ext ? '+' : String(n + 1))), h('span', null, s.title)));
     });
     return box;
   }
@@ -377,7 +377,7 @@
       mini ? null : h('button', { class: 'iconbtn' + (listOpen ? ' on' : ''), 'data-tip': '教程目录：回看任意一步', onclick: function () { listOpen = !listOpen; render(); } }, ic('tasks')),
       h('button', { class: 'iconbtn', 'data-tip': mini ? '展开' : '收起', onclick: function () { mini = !mini; render(); } }, ic(mini ? 'expand' : 'minus')));
     el.append(head, h('div', { class: 'co-bar' }, h('i', { style: { width: pct + '%' } })));
-    if (mini) { el.appendChild(h('div', { class: 'co-mini' }, ok ? '✓ ' : '', st.title)); syncLayout(); return; }
+    if (mini) { el.appendChild(h('div', { class: 'co-mini' }, ok ? '√ ' : '', st.title)); syncLayout(); return; }
     if (listOpen) { el.appendChild(stepList()); syncLayout(); return; }
     el.appendChild(h('div', { class: 'co-title' }, ok ? h('span', { class: 'co-check' }, ic('check', 16)) : null, st.title, review && !st.manual && !st.final ? h('span', { class: 'co-review' }, '回看') : null));
     el.appendChild(h('div', { class: 'co-body' }, keyText(st.body)));

@@ -579,7 +579,7 @@
     if (yr && rg.pop && !city.regionOpen[k]) lines.push('城市人口达到约 ' + U.fmtPeople(rg.pop) + '时可能提前开放');
     if (rg.note) lines.push(rg.note.length > 64 ? rg.note.slice(0, 62) + '…' : rg.note);
     lines.push(building ? '开放前不能建站或铺设轨道，可推进时间等待开放' : (yr ? '开放后可以建站与铺设轨道' : '该区域不开放建设'));
-    return { title: '🔒 ' + rg.name, lines: lines, bad: !!building };
+    return { title: '· 未开放：' + rg.name, lines: lines, bad: !!building };
   };
   // ---------------- 测距 ----------------
   // 依次点击量距离：总长、步行与乘车时间、按约 1 km 站距的车站数和建设费（按所选建设方式粗略估算，实际以草案为准）
@@ -1513,7 +1513,7 @@
         const slow = cs.g.minRadiusM < M.fullSpeedRadius(L);
         const radius = Math.round(cs.g.minRadiusM);
         const label = bad && !adopted ? '弯道过急 ' + radius + ' m < ' + minR + ' m'
-          : slow ? '半径 ' + radius + ' m · 限速约 ' + M.curveKmh(radius) + ' km/h' : '最小半径 ' + radius + ' m ✓';
+          : slow ? '半径 ' + radius + ' m · 限速约 ' + M.curveKmh(radius) + ' km/h' : '最小半径 ' + radius + ' m √';
         tag(ctx, q.x, q.y - 22, label, bad ? tightColor : slow ? 'rgba(176,102,20,0.95)' : 'rgba(32,160,90,0.92)');
         if (bad && ts.circle) turnCircles(ctx, R, ts.circle, hh);
       }

@@ -340,7 +340,7 @@
     const peek = function (patch) { artBox.innerHTML = self.stationArt(s, lines, patch); };
     const seg = function (key, opts) {
       const box = h('div', { class: 'seg-ctl sm dec-seg' });
-      for (const o of opts) box.appendChild(h('button', { class: dc[key] === o[0] ? 'on' : '', 'data-silent': '1', onpointerenter: function () { peek({ [key]: o[0] }); }, onpointerleave: function () { peek(); }, onclick: function () { set({ [key]: o[0] }); } }, o[1], key === 'style' && o[0] === rec ? h('i', { class: 'dec-rec' }, CM.I18n && CM.I18n.get() === 'en' ? '★' : '荐') : null));
+      for (const o of opts) box.appendChild(h('button', { class: dc[key] === o[0] ? 'on' : '', 'data-silent': '1', onpointerenter: function () { peek({ [key]: o[0] }); }, onpointerleave: function () { peek(); }, onclick: function () { set({ [key]: o[0] }); } }, o[1], key === 'style' && o[0] === rec ? h('i', { class: 'dec-rec' }, CM.I18n && CM.I18n.get() === 'en' ? '◆' : '荐') : null));
       return box;
     };
     const b = h('div', { class: 'dec' });
@@ -931,7 +931,7 @@
           for (const leaf of tp.leaves) {
             const st = net.stations[leaf], isRoot = leaf === tp.root, isMain = leaf === tp.main;
             const row = h('div', { class: 'branch-row' }, h('span', { class: 'grow' }, (isRoot ? '起点端 · ' : (isMain ? '主线 · 往 ' : '往 ')) + st.name));
-            if (!isRoot) row.appendChild(h('button', { class: 'btn sm' + (isMain ? ' on' : ''), 'data-tip': isMain ? '这个方向是主线（显示为线路本名，线路图与列表排在最前）；再点一次取消' : '把这个方向设为主线：显示为线路本名，其他方向为支线', onclick: function () { setDir({ main: isMain ? null : leaf }, isMain ? '已取消主线方向' : '已把往「' + st.name + '」设为主线'); } }, isMain ? '主线 ✓' : '设为主线'));
+            if (!isRoot) row.appendChild(h('button', { class: 'btn sm' + (isMain ? ' on' : ''), 'data-tip': isMain ? '这个方向是主线（显示为线路本名，线路图与列表排在最前）；再点一次取消' : '把这个方向设为主线：显示为线路本名，其他方向为支线', onclick: function () { setDir({ main: isMain ? null : leaf }, isMain ? '已取消主线方向' : '已把往「' + st.name + '」设为主线'); } }, isMain ? '主线 √' : '设为主线'));
             if (!isRoot) row.appendChild(h('button', { class: 'btn sm ghost', 'data-tip': '让列车从「' + st.name + '」发车：这里到分岔站的一段成为各方向共用的主干', onclick: function () { setDir({ root: leaf, rootSet: true }, '已把「' + st.name + '」设为起点端'); } }, '设为起点端'));
             if (!isRoot) {
               const cur = (line.branchNames && line.branchNames[leaf]) || '';

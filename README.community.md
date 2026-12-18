@@ -115,6 +115,17 @@ npx wrangler deploy                                    # 同名部署，直接�
 - **重建内核**：`scripts/build-skim-kernel.mjs`（`--check` / `--test` / 默认构建），需要 `rustc` 与 `wasm32-unknown-unknown` 目标；也可在 Actions 手动运行「重建 Rust 计算内核」，CI 会跑 Rust 单元测试、重新生成并回写两个内核文件。
 - **显示层优化**：`js/display-perf.js` 缓存 Canvas 文本测量（键含语言，语言切换 / 字体加载 / resize 时清空），并给全屏画布加 `contain` 提示缩小重排范围。**不改变任何界面结构、颜色与绘制内容**，原版画质自适应、静止降频、跳月降频逻辑照旧。
 
+## Material Design 界面重写（表现层）
+
+**遮挡已消除**：旧的「云存档 · 设置」是固定悬浮按钮，实测压住手机右下面板控件、电脑左下缩放控件与顶栏。现在同一个按钮由 `js/material-ui.js` 变成 MD3 导航项插入游戏自身容器：手机进 `#toolbar`（底部导航栏）、电脑/平板进 `#dock`（导航轨）；身份角标收进面板标题栏与主菜单内部，不再有悬浮覆盖层。主菜单的「云存档」按钮保留。
+
+**重写的是整套视觉系统，不是玩法界面结构**：新增 `css/material.css`（最后加载），用 MD3 颜色角色 / 状态层 / 形状 / 高度 / 排版 / 动效覆盖原版所有变量与组件类，覆盖按钮、分段按钮、筛选芯片、输入框、卡片、顶栏、侧面板、主菜单、社区面板等；`css/style.css` 与 `css/community.css` 不改，所有 DOM 节点、事件、页面与快捷键原样保留。
+
+- **手机 / 电脑单独适配**：手机用底部导航栏、48dp 触控目标、安全区、底部抽屉式面板；电脑用侧边导航轨、更高信息密度、悬停状态层；平板居中。
+- **禁止 emoji**：`scripts/test-material-ui.mjs` 对 `js/` `css/` `desktop/` `index.html` 做源码级扫描，禁止 U+1F000–1FAFF、U+2600–27BF、U+FE0F；原有 🔒 / ♥ / ★ / ☆ / ✓ / ✗ / ✕ 全部换成印刷符号或内联 SVG，界面文本运行时也不含 emoji。
+- **更高效**：移除全部 `backdrop-filter` 毛玻璃（地图每帧变化都要重新模糊，是最大的合成开销），改用 MD3 实色 surface + 轻阴影 + 状态层；动效统一强调缓动并尊重 `prefers-reduced-motion`。实测 390×844 Chromium 8 秒采样：帧间隔 p95 从约 50ms 降到 16.8ms、最长帧从约 133ms 降到 66.7ms、长任务从 18 个降到 10 个。
+- **玩法零遗漏**：构建时 `scripts/test-material-ui.mjs` 在真实 Chromium 中加载手机与电脑两档，校验 5 个建设工具、16 项工具/时间注册项、21 张地图、全部 22 个核心模块、9 个 HUD 容器、可见控件数量，以及「社区入口与其它控件零重叠」；原版全套存档/地图/交通/开发层测试照常运行。
+
 ## 后台运行与显示流畅度（4.0.0 起）
 
 - **Android**：CI 构建时 `scripts/patch-android-background.mjs` 向 Capacitor 工程注入 `KeepAliveService` 前台服务、`PARTIAL_WAKE_LOCK`、常驻通知、Android 13+ 通知权限与硬件加速声明。切到后台后进程保持前台优先级，WebView 不再被系统回收；配合 `js/background-runtime.js` 在页面隐藏且 rAF 被暂停时，以与原版主循环相同的 `dt=0.1s / 100ms` 驱动 `CM.game.update`，并走原版自动保存通道。rAF 仍在运行时探针让位，绝不重复推进。

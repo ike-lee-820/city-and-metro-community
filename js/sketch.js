@@ -176,7 +176,7 @@
       let s = P.poly([[60, 30], [100, 100], [20, 100]], 'sk-ink', 'sk-gold', true) + P.text(60, 88, '!', 'sk-t sk-big');
       s += P.caption(7, 108, 106, 22, '还不上 → 逾期') + P.caption(7, 131, 106, 22, '每月加收费用', 'sk-muted');
       s += P.arrow(110, 70, 150, 70);
-      s += P.circle(190, 70, 26, 'sk-ink', 'sk-bad') + P.text(190, 75, '✕', 'sk-t sk-b sk-white');
+      s += P.circle(190, 70, 26, 'sk-ink', 'sk-bad') + P.text(190, 75, '×', 'sk-t sk-b sk-white');
       s += P.caption(117, 108, 113, 22, '先停城投债') + P.caption(117, 131, 113, 22, '满 6 个月停全部', 'sk-muted');
       s += P.arrow(226, 70, 254, 70) + P.coin(282, 70, 12) + P.caption(234, 108, 84, 22, '有钱自动还清');
       return wrap('还不上会怎样', s);

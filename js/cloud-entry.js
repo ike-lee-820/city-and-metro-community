@@ -20,9 +20,24 @@
       h('span', { class: 'lb' }, '云存档'),
       h('span', { class: 'ico chev', html: CHEV_SVG }));
   }
+  function menuBadge() {
+    var b = document.createElement('span');
+    b.className = 'cm-menu-badge';
+    b.appendChild(document.createTextNode('社区修改版 · 非官方 · '));
+    var a = document.createElement('a');
+    a.href = 'https://github.com/VinsonFung/city-and-metro';
+    a.target = '_blank'; a.rel = 'noopener noreferrer';
+    a.setAttribute('data-no-i18n', ''); a.textContent = '原版';
+    b.appendChild(a);
+    return b;
+  }
   function inject() {
     var menu = document.querySelector('#screen .start-menu') || document.querySelector('.start-menu');
     if (!menu) return;
+    // 身份标识放进主菜单自身布局，不使用悬浮层，避免遮住任何按钮。
+    if (!menu.querySelector('.cm-menu-badge')) {
+      try { menu.insertBefore(menuBadge(), menu.firstChild); } catch (e) {}
+    }
     var note = menu.querySelector('.start-save-note .save-note-text > span:not(.ico)');
     // 只在中文界面替换一次；切换语言后交给原版 i18n 用词典翻译，不再回写中文。
     if (note && !note.hasAttribute('data-cm-cloud-note') && (!CM.I18n || CM.I18n.get() === 'zh-CN')) {

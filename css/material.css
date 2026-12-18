@@ -1,0 +1,377 @@
+/* 社区修改版 · Material Design 3 界面表现层
+   完整重写界面的视觉系统，但保留原版全部 DOM 结构、控件、事件与页面：
+   玩法入口一个不少，只把颜色、排版、形状、层级、状态反馈与动效换成 MD3 规范。
+   性能：去掉毛玻璃 blur（地图每帧变化都要重新模糊，是最大的合成开销），
+   改用不透明 surface + 轻阴影 + 状态层；动效统一用强调缓动并尊重减少动态偏好。 */
+
+:root {
+  /* ---- MD3 颜色角色 ---- */
+  --md-primary: #3f638c;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #d7e7fb;
+  --md-on-primary-container: #10243c;
+  --md-secondary-container: #dce5f0;
+  --md-on-secondary-container: #1b2c41;
+  --md-tertiary: #6a5680;
+  --md-error: #b3261e;
+  --md-on-error: #ffffff;
+  --md-error-container: #f9dedc;
+  --md-surface: #fbfcff;
+  --md-surface-dim: #e7ecf4;
+  --md-surface-bright: #fbfcff;
+  --md-container-lowest: #ffffff;
+  --md-container-low: #f5f8fd;
+  --md-container: #eff3f9;
+  --md-container-high: #e9eef6;
+  --md-container-highest: #e2e9f2;
+  --md-on-surface: #182436;
+  --md-on-surface-variant: #55627a;
+  --md-outline: #c3ccda;
+  --md-outline-variant: #dfe5ee;
+  --md-inverse-surface: #2b3240;
+  --md-inverse-on-surface: #f2f5fb;
+  --md-scrim: rgba(16, 26, 42, 0.42);
+
+  /* ---- MD3 状态层 ---- */
+  --md-state-hover: 0.08;
+  --md-state-focus: 0.1;
+  --md-state-pressed: 0.12;
+  --md-state-layer: rgba(63, 99, 140, 0.08);
+  --md-state-layer-strong: rgba(63, 99, 140, 0.12);
+
+  /* ---- MD3 形状 ---- */
+  --md-shape-xs: 4px;
+  --md-shape-sm: 8px;
+  --md-shape-md: 12px;
+  --md-shape-lg: 16px;
+  --md-shape-xl: 28px;
+  --md-shape-full: 999px;
+
+  /* ---- MD3 高度（阴影）---- */
+  --md-elev-0: none;
+  --md-elev-1: 0 1px 2px rgba(16, 30, 54, 0.16), 0 1px 3px 1px rgba(16, 30, 54, 0.08);
+  --md-elev-2: 0 1px 2px rgba(16, 30, 54, 0.18), 0 2px 6px 2px rgba(16, 30, 54, 0.09);
+  --md-elev-3: 0 4px 8px 3px rgba(16, 30, 54, 0.12), 0 1px 3px rgba(16, 30, 54, 0.14);
+
+  /* ---- MD3 动效 ---- */
+  --md-ease: cubic-bezier(0.2, 0, 0, 1);
+  --md-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --md-dur-short: 150ms;
+  --md-dur-medium: 250ms;
+  --md-dur-long: 400ms;
+
+  /* ---- 映射到原版变量（原版所有选择器继续生效）---- */
+  --navy: var(--md-primary);
+  --teal: #2a9d8f;
+  --grad: linear-gradient(180deg, #4b78a8, var(--md-primary));
+  --grad-soft: linear-gradient(180deg, rgba(63, 99, 140, 0.10), rgba(63, 99, 140, 0.06));
+  --bg: var(--md-surface-dim);
+  --surface: var(--md-container-lowest);
+  --surface-solid: var(--md-container-lowest);
+  --surface-2: var(--md-container-low);
+  --surface-3: var(--md-container-high);
+  --text: var(--md-on-surface);
+  --muted: var(--md-on-surface-variant);
+  --faint: #8492a6;
+  --line: var(--md-outline-variant);
+  --line-strong: var(--md-outline);
+  --hover: var(--md-state-layer);
+  --accent: var(--md-primary);
+  --accent-soft: var(--md-primary-container);
+  --teal-soft: rgba(42, 157, 143, 0.12);
+  --good: #1f7a4d;
+  --good-soft: #d9f0e3;
+  --warn: #9a6400;
+  --warn-soft: #fbeacb;
+  --bad: var(--md-error);
+  --bad-soft: var(--md-error-container);
+  --gold: #b98a12;
+  --radius: var(--md-shape-md);
+  --shadow: var(--md-elev-3);
+  --shadow-sm: var(--md-elev-1);
+  --ring: 0 0 0 3px rgba(63, 99, 140, 0.28);
+  --glass-edge: var(--md-outline-variant);
+  --font: "Roboto", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ease: var(--md-ease);
+  --spring: var(--md-ease-emphasized);
+}
+
+:root[data-theme="dark"] {
+  --md-primary: #a8c8f0;
+  --md-on-primary: #102b48;
+  --md-primary-container: #24405c;
+  --md-on-primary-container: #dceafb;
+  --md-secondary-container: #33404f;
+  --md-on-secondary-container: #dfe8f4;
+  --md-tertiary: #d3bce6;
+  --md-error: #ffb4ab;
+  --md-on-error: #690005;
+  --md-error-container: #54211f;
+  --md-surface: #121824;
+  --md-surface-dim: #0e1420;
+  --md-surface-bright: #1c2534;
+  --md-container-lowest: #0f1520;
+  --md-container-low: #182131;
+  --md-container: #1d2738;
+  --md-container-high: #243044;
+  --md-container-highest: #2b384e;
+  --md-on-surface: #e5ecf6;
+  --md-on-surface-variant: #a2b0c4;
+  --md-outline: #4a5870;
+  --md-outline-variant: #334156;
+  --md-inverse-surface: #e5ecf6;
+  --md-inverse-on-surface: #2b3240;
+  --md-scrim: rgba(0, 0, 0, 0.55);
+  --md-state-layer: rgba(168, 200, 240, 0.10);
+  --md-state-layer-strong: rgba(168, 200, 240, 0.14);
+  --md-elev-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 3px 1px rgba(0, 0, 0, 0.24);
+  --md-elev-2: 0 1px 2px rgba(0, 0, 0, 0.45), 0 2px 6px 2px rgba(0, 0, 0, 0.26);
+  --md-elev-3: 0 4px 8px 3px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --navy: var(--md-primary);
+  --grad: linear-gradient(180deg, #4b78a8, #2f5b86);
+  --bg: var(--md-surface-dim);
+  --surface: var(--md-container-lowest);
+  --surface-solid: var(--md-container-lowest);
+  --surface-2: var(--md-container-low);
+  --surface-3: var(--md-container-high);
+  --text: var(--md-on-surface);
+  --muted: var(--md-on-surface-variant);
+  --faint: #74839b;
+  --line: var(--md-outline-variant);
+  --line-strong: var(--md-outline);
+  --hover: var(--md-state-layer);
+  --accent: var(--md-primary);
+  --accent-soft: var(--md-primary-container);
+  --good: #6fd39b;
+  --good-soft: rgba(111, 211, 155, 0.14);
+  --warn: #eec26a;
+  --warn-soft: rgba(238, 194, 106, 0.14);
+  --bad: var(--md-error);
+  --bad-soft: var(--md-error-container);
+  --shadow: var(--md-elev-3);
+  --shadow-sm: var(--md-elev-1);
+  --ring: 0 0 0 3px rgba(168, 200, 240, 0.35);
+  --glass-edge: var(--md-outline-variant);
+}
+
+/* ---------- 排版（MD3 type scale）---------- */
+html, body { font-family: var(--font); font-size: 14px; letter-spacing: 0.01em; }
+.p-title, .card h2, .cm-head strong { font-size: 16px; font-weight: 600; letter-spacing: 0; }
+h2, h3 { font-weight: 600; letter-spacing: 0; }
+.small, .tiny, .note, small { letter-spacing: 0.02em; }
+.num, .kpi, .metric .v { font-variant-numeric: tabular-nums; letter-spacing: 0; }
+
+/* ---------- 表面与高度：去掉昂贵的 backdrop-filter ---------- */
+.glass, .cm-panel, .card, #screen, .panel {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.glass {
+  background: var(--md-container-lowest);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-md);
+  box-shadow: var(--md-elev-2);
+}
+/* 其余界面层同样去掉模糊，统一改用 MD3 实色 surface：合成开销更低、对比度更稳。 */
+.pausechip, #banner .b, .tag.glass-tag, .ms2-item, .ms2-ptx .lvl, .ms2-facts > div,
+#screen.ld-screen .ld-card, .sat-dock, .vx-back, .vx-head, #stats, #netmap, body.cinema #followCard {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.pausechip, #banner .b, .ms2-item, #screen.ld-screen .ld-card, .sat-dock, .vx-head {
+  background: var(--md-container-lowest);
+  color: var(--md-on-surface);
+  box-shadow: var(--md-elev-2);
+}
+#screen { background: var(--md-scrim); }
+#screen.start {
+  background: linear-gradient(90deg, var(--md-surface) 0%, rgba(251, 252, 255, 0.94) 24%, rgba(251, 252, 255, 0.5) 48%, rgba(251, 252, 255, 0) 66%);
+}
+:root[data-theme="dark"] #screen.start {
+  background: linear-gradient(90deg, var(--md-surface) 0%, rgba(18, 24, 36, 0.94) 24%, rgba(18, 24, 36, 0.5) 48%, rgba(18, 24, 36, 0) 66%);
+}
+
+/* ---------- 按钮（MD3 filled / tonal / outlined / text）---------- */
+.btn, .cm-btn {
+  border: 1px solid var(--md-outline);
+  background: var(--md-container-lowest);
+  color: var(--md-primary);
+  border-radius: var(--md-shape-full);
+  padding: 9px 20px;
+  min-height: 40px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  box-shadow: var(--md-elev-0);
+  transition: background var(--md-dur-short) var(--md-ease), box-shadow var(--md-dur-short) var(--md-ease),
+    border-color var(--md-dur-short) var(--md-ease), transform var(--md-dur-short) var(--md-ease);
+}
+.btn:hover, .cm-btn:hover { background: var(--md-state-layer); box-shadow: var(--md-elev-0); }
+.btn:active, .cm-btn:active { background: var(--md-state-layer-strong); transform: scale(0.97); }
+.btn:focus-visible, .cm-btn:focus-visible, .start-btn:focus-visible, .tbtn:focus-visible,
+.dockbtn:focus-visible, .iconbtn:focus-visible, .cm-fab:focus-visible {
+  outline: none; box-shadow: var(--ring);
+}
+.btn.primary, .cm-btn.primary {
+  background: var(--md-primary); color: var(--md-on-primary); border-color: transparent; box-shadow: var(--md-elev-1);
+}
+.btn.primary:hover, .cm-btn.primary:hover { background: var(--md-primary); filter: brightness(1.08); box-shadow: var(--md-elev-2); }
+.btn.ghost { border-color: transparent; background: transparent; }
+.btn.danger { color: var(--md-error); }
+.btn.danger.fill { background: var(--md-error); color: var(--md-on-error); border-color: transparent; }
+.btn.sm, .cm-item .cm-btn { padding: 6px 14px; min-height: 32px; font-size: 12px; }
+.btn[disabled], .cm-btn[disabled] { opacity: 0.42; box-shadow: none; }
+
+.iconbtn {
+  width: 40px; height: 40px; border-radius: var(--md-shape-full);
+  transition: background var(--md-dur-short) var(--md-ease), color var(--md-dur-short) var(--md-ease);
+}
+.iconbtn:hover { background: var(--md-state-layer); }
+.iconbtn:active { background: var(--md-state-layer-strong); }
+
+/* 分段按钮 → MD3 segmented button */
+.seg-ctl, .cm-seg {
+  background: var(--md-container); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-full); padding: 3px;
+}
+.seg-ctl button, .cm-seg button {
+  border-radius: var(--md-shape-full); color: var(--md-on-surface-variant); font-weight: 500;
+  transition: background var(--md-dur-short) var(--md-ease), color var(--md-dur-short) var(--md-ease);
+}
+.seg-ctl button.on, .cm-seg button.on {
+  background: var(--md-secondary-container); color: var(--md-on-secondary-container); box-shadow: var(--md-elev-0);
+}
+
+/* 筛选芯片 → MD3 filter chips */
+.fchip, .tag, .cm-badge {
+  border-radius: var(--md-shape-sm); font-weight: 500; letter-spacing: 0.01em;
+}
+.fchip { border: 1px solid var(--md-outline); }
+.fchip.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); border-color: transparent; }
+
+/* 输入 → MD3 outlined text field */
+input, select, textarea, .cm-input, .msel-q {
+  border: 1px solid var(--md-outline); border-radius: var(--md-shape-sm);
+  background: var(--md-container-lowest); color: var(--md-on-surface);
+  transition: border-color var(--md-dur-short) var(--md-ease), box-shadow var(--md-dur-short) var(--md-ease);
+}
+input:focus, select:focus, .cm-input:focus, .msel-q:focus {
+  outline: none; border-color: var(--md-primary); box-shadow: 0 0 0 1px var(--md-primary);
+}
+
+/* 面板头部与卡片 → MD3 surface container */
+.p-head, .cm-head { border-bottom: 1px solid var(--md-outline-variant); }
+.card, .cm-panel, .panel, #rightPanel, #legendCard {
+  background: var(--md-container-lowest);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-lg);
+  box-shadow: var(--md-elev-3);
+}
+.cm-panel { font-size: 14px; }
+.cm-sec > h4 { color: var(--md-primary); font-size: 12px; font-weight: 600; letter-spacing: 0.08em; }
+.cm-status.ok { color: var(--good); }
+.cm-status.err { color: var(--md-error); }
+.cm-bar { background: var(--md-container-high); }
+.cm-bar > i { background: var(--md-primary); }
+
+/* 顶部栏 → MD3 top app bar（无模糊、低阴影、明确层级）*/
+#hudTop { z-index: 10; }
+.cluster, .pill, .daypill { border-radius: var(--md-shape-sm); }
+#hudTop .cluster { background: var(--md-container-lowest); border: 1px solid var(--md-outline-variant); box-shadow: var(--md-elev-1); }
+
+/* 动效统一 */
+.hud, .btn, .cm-btn, .iconbtn, .tbtn, .dockbtn, .glass, .cm-fab {
+  transition-duration: var(--md-dur-medium);
+  transition-timing-function: var(--md-ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud, .btn, .cm-btn, .iconbtn, .tbtn, .dockbtn, .cm-fab { transition-duration: 1ms !important; }
+}
+
+/* ---------- 电脑：MD3 navigation rail + 高信息密度 ---------- */
+:root[data-device="desktop"] #dock {
+  width: 64px; padding: 8px; gap: 4px;
+  border-radius: var(--md-shape-lg); background: var(--md-container-low); box-shadow: var(--md-elev-2);
+}
+:root[data-device="desktop"] .dockbtn { border-radius: var(--md-shape-md); min-height: 48px; }
+:root[data-device="desktop"] #toolbar { border-radius: var(--md-shape-full); box-shadow: var(--md-elev-2); }
+:root[data-device="desktop"] .tbtn { border-radius: var(--md-shape-full); }
+:root[data-device="desktop"] #rightPanel { border-radius: var(--md-shape-lg); }
+:root[data-device="desktop"] .cm-panel {
+  top: 72px; right: 12px; max-height: calc(100dvh / var(--uiz, 1) - 88px);
+  border-radius: var(--md-shape-lg);
+}
+:root[data-device="desktop"] .start-btn { min-height: 48px; border-radius: var(--md-shape-full); }
+
+/* ---------- 手机：MD3 bottom navigation + 48dp 触控目标 + 安全区 ---------- */
+:root[data-device="phone"] #toolbar {
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  border-radius: var(--md-shape-full); padding: 5px; gap: 2px; box-shadow: var(--md-elev-3);
+  background: var(--md-container-low);
+}
+:root[data-device="phone"] .tbtn { border-radius: var(--md-shape-full); min-height: 48px; }
+:root[data-device="phone"] #dock { border-radius: var(--md-shape-lg); background: var(--md-container-low); }
+:root[data-device="phone"] .iconbtn, :root[data-device="phone"] .btn.sm { min-height: 44px; }
+:root[data-device="phone"] .btn, :root[data-device="phone"] .cm-btn { min-height: 44px; }
+:root[data-device="phone"] #rightPanel {
+  left: 8px; right: 8px; width: auto;
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px)); top: auto;
+  max-height: calc(56dvh / var(--uiz, 1)); border-radius: var(--md-shape-xl) var(--md-shape-xl) var(--md-shape-md) var(--md-shape-md);
+}
+:root[data-device="phone"] .cm-panel {
+  left: 8px; right: 8px; width: auto; top: auto;
+  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  max-height: calc(66dvh / var(--uiz, 1));
+  border-radius: var(--md-shape-xl) var(--md-shape-xl) var(--md-shape-md) var(--md-shape-md);
+}
+:root[data-device="phone"] #hudTop .cluster { box-shadow: var(--md-elev-1); }
+:root[data-input="touch"] .btn:hover, :root[data-input="touch"] .cm-btn:hover { background: var(--md-container-lowest); box-shadow: var(--md-elev-0); }
+
+/* ---------- 平板：介于两者之间 ---------- */
+:root[data-device="tablet"] #dock { border-radius: var(--md-shape-lg); background: var(--md-container-low); }
+:root[data-device="tablet"] .cm-panel { border-radius: var(--md-shape-lg); }
+
+/* ---------- 集成式社区入口（不再是悬浮遮挡层）---------- */
+.cm-fab {
+  position: static !important;
+  width: 40px !important; height: 40px !important; min-width: 40px !important;
+  padding: 0 !important; border: 0; border-radius: var(--md-shape-md) !important;
+  background: transparent; color: var(--md-on-surface-variant); box-shadow: none !important;
+  display: grid; place-items: center; zoom: 1;
+  transition: background var(--md-dur-short) var(--md-ease), color var(--md-dur-short) var(--md-ease);
+}
+.cm-fab:hover { background: var(--md-state-layer); color: var(--md-primary); transform: none !important; }
+.cm-fab:active { background: var(--md-state-layer-strong); }
+.cm-fab svg { width: 22px; height: 22px; display: block; }
+#toolbar .cm-fab { flex: none; }
+#dock .cm-fab { flex: none; }
+
+/* 社区版身份标识：只在面板头与主菜单内出现，不覆盖任何控件 */
+.cm-badge {
+  position: static !important; zoom: 1; padding: 3px 9px;
+  border-radius: var(--md-shape-sm); font: 500 11px/1.5 var(--font);
+  color: var(--md-on-secondary-container); background: var(--md-secondary-container);
+  box-shadow: none; letter-spacing: 0.02em; white-space: nowrap;
+}
+.cm-badge a { color: var(--md-primary); }
+.cm-head { gap: 8px; }
+.cm-head strong { flex: 1; }
+.cm-head .cm-close {
+  border: 0; background: transparent; color: var(--md-on-surface-variant);
+  border-radius: var(--md-shape-full); width: 40px; height: 40px; display: grid; place-items: center;
+}
+.cm-head .cm-close:hover { background: var(--md-state-layer); }
+.cm-head .cm-close svg { width: 18px; height: 18px; }
+.cm-menu-badge {
+  display: inline-flex; align-items: center; align-self: flex-start;
+  padding: 4px 10px; border-radius: var(--md-shape-sm);
+  font: 500 11px/1.5 var(--font); letter-spacing: 0.02em;
+  color: var(--md-on-secondary-container); background: var(--md-secondary-container);
+}
+.cm-menu-badge a { color: var(--md-primary); }
+
+/* 主菜单按钮 → MD3 filled tonal */
+.start-btn, .cm-cloud-entry {
+  border-radius: var(--md-shape-full); min-height: 48px;
+  transition: background var(--md-dur-short) var(--md-ease), box-shadow var(--md-dur-short) var(--md-ease), transform var(--md-dur-short) var(--md-ease);
+}
+.start-btn:hover { box-shadow: var(--md-elev-2); }
+.start-btn:active { transform: scale(0.98); }

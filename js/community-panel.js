@@ -48,7 +48,7 @@
   var panel = el('div', 'cm-panel'); panel.hidden = true;
   var head = el('div', 'cm-head');
   head.appendChild(el('strong', null, '社区版设置'));
-  var close = el('button', 'cm-close', '✕'); close.type = 'button'; close.setAttribute('aria-label', '关闭');
+  var close = el('button', 'cm-close'); close.type = 'button'; close.setAttribute('aria-label', '关闭');
   head.appendChild(close); panel.appendChild(head);
   var body = el('div', 'cm-body'); panel.appendChild(body);
   document.body.appendChild(panel);

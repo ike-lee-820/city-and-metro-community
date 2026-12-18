@@ -32,6 +32,8 @@
 
 10. **后台保活与显示性能**：`scripts/patch-android-background.mjs` 在 CI 生成的 Android 工程里注入前台服务 `KeepAliveService`、唤醒锁、常驻通知、通知权限与硬件加速声明，使切后台后进程留存、模拟继续；`desktop/electron-main.cjs` 改为关闭窗口隐藏到系统托盘、单实例锁，桌面端进程常驻。新增 `js/background-runtime.js`（隐藏且 rAF 被暂停时以原版 dt 驱动 `CM.game.update`，并由原版自动保存通道触发云同步）与 `js/frame-governor.js`（持续掉帧时分级下调渲染像素比、恢复后回升）。`js/offline-runtime.js` 缓存改为交互/隐藏/超预算时让出主线程、单文件小批；`js/i18n-fast.js` 预热片间隔 120ms；`js/display-perf.js` 文本测量缓存 16384 条 FIFO 淘汰。以上均为外围调度与显示层优化，不改界面结构、玩法规则与地图数据。
 
+11. **Material Design 界面重写（仅表现层）**：新增 `css/material.css`（最后加载）与 `scripts/test-material-ui.mjs`，用 MD3 颜色角色、状态层、形状、高度、排版与动效覆盖原版变量与组件类，手机用底部导航栏 / 48dp 触控目标 / 安全区 / 底部抽屉，电脑用侧边导航轨与悬停反馈，平板居中；`css/style.css` 与 `css/community.css` 原文不动，**所有 DOM 节点、控件、事件、页面与快捷键保留，玩法与地图数据零改动**。新增 `js/material-ui.js` 把此前会遮挡其它界面的悬浮「云存档 · 设置」按钮改为 MD3 导航项插入 `#toolbar`（手机）或 `#dock`（电脑/平板），身份角标收进面板标题栏与主菜单（`js/cloud-entry.js` 注入），不再有悬浮覆盖层。全面禁用 emoji：源码级扫描禁止 U+1F000–1FAFF、U+2600–27BF、U+FE0F，原有表情与装饰符号改为印刷符号或内联 SVG。性能上移除全部 `backdrop-filter` 毛玻璃改用实色 surface，实测帧间隔 p95 由约 50ms 降至 16.8ms、长任务由 18 个降至 10 个。构建时以真实 Chromium 校验两档界面的玩法入口齐全、无 emoji 与零遮挡。
+
 ## 云存档与合规边界
 
 云存档服务由使用者自行部署到自己的 Cloudflare 账号，服务域名强制绑定 `metro.iobit.de5.net`（不可更换），`binding` 为 `DB`、`database_id` 为 `f68972da-ced7-4e48-b3b9-dee138a96ced`；本仓库不提供、不托管、不运营任何在线服务，也不收集玩家数据。请以非商业、无广告、无赞助的方式使用；若对外发布，须保留本声明与上述署名。

@@ -1036,7 +1036,7 @@
         for (const r of roots[0]) if (roots.every(function (S) { return S.has(r); })) { ok = true; break; }
       }
       const n = hits.filter(Boolean).length;
-      return { ok: ok, value: ok ? 1 : n / (t.anchors.length + 1), text: t.anchors.map(function (a, i) { return (hits[i] ? '✓ ' : '✗ ') + a.name; }).join('；') + (hits.every(Boolean) && !ok ? (t.avoid ? '（目前只能经过' + t.avoid.name + '才连得上）' : '（车站尚未连通）') : '') + (t.avoid && ok ? ' · 不经' + t.avoid.name : '') };
+      return { ok: ok, value: ok ? 1 : n / (t.anchors.length + 1), text: t.anchors.map(function (a, i) { return (hits[i] ? '√ ' : '× ') + a.name; }).join('；') + (hits.every(Boolean) && !ok ? (t.avoid ? '（目前只能经过' + t.avoid.name + '才连得上）' : '（车站尚未连通）') : '') + (t.avoid && ok ? ' · 不经' + t.avoid.name : '') };
     }
     if (t.type === 'coverage') {
       // 一图两城（v3.9）：写了 juris 的覆盖任务只统计这座城市的人口（广州—佛山合图后，两城各自的「全市覆盖」不再按整张图算）
@@ -1404,7 +1404,7 @@
         const live = parts.filter(function (p) { return !p.na; });
         // 主体全被免除时，剩余条件须全部完成；空的主体集合不能触发部分奖励。
         return { ok: live.length > 0 && live.every(function (p) { return p.ok; }), coreOk: live.some(function (p) { return p.core; }) && live.every(function (p) { return !p.core || p.ok; }), dead: live.some(function (p) { return p.core && p.dead; }), wait: live.some(function (p) { return p.wait; }), value: live.reduce(function (s, p) { return s + p.value; }, 0) / Math.max(1, live.length), parts: parts,
-          text: parts.map(function (p) { return (p.na ? '— ' : p.ok ? '✓ ' : '✗ ') + p.text; }).join('；') };
+          text: parts.map(function (p) { return (p.na ? '— ' : p.ok ? '√ ' : '× ') + p.text; }).join('；') };
       }
       // ---- 网络形态 ----
       case 'direct': {   // 各处由同一条线直达，不用换乘
