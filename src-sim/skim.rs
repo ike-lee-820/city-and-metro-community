@@ -34,7 +34,7 @@ impl Skim {
             heap_k:vec![0.;na+nn+4],heap_v:vec![0;na+nn+4]}
     }
     fn validate(&self)->bool {
-        let nn=self.nn as i32,ne=self.ne as i32,na=self.na as i32,n=self.n as i32;
+        let nn=self.nn as i32;let ne=self.ne as i32;let na=self.na as i32;let n=self.n as i32;
         let ranges=|a:&[i32],end:i32|a.first()==Some(&0)&&a.last()==Some(&end)&&a.windows(2).all(|p|p[0]>=0&&p[0]<=p[1]);
         ranges(&self.out_start,na)&&self.out_edge.iter().all(|&i|i>=0&&i<ne)
             &&self.e_to.iter().all(|&i|i>=0&&i<nn)&&self.exits.iter().all(|&i|i>=0&&i<nn)
@@ -51,7 +51,7 @@ impl Skim {
         if !self.validate(){return false;}
         let (n,nn,rows,s0)=(self.n,self.nn,self.rows,self.s0);
         for row in 0..rows {
-            let s=s0+row, pb=row*nn, ob=row*n;
+            let s=s0+row;let pb=row*nn;let ob=row*n;
             self.dist.fill(INF);set(&mut self.dist,s,0.);set(&mut self.dtm,s,0.);set(&mut self.dkm,s,0.);
             let mut count=0;self.push(&mut count,0.,s as i32);
             let mut no=0i32;
