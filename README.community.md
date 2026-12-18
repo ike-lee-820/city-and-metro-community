@@ -101,6 +101,20 @@ npx wrangler deploy                                    # 同名部署，直接�
 
 部署完再打开 `https://metro.iobit.de5.net/api/health`，必须返回 `{"ok":true,"service":"city-and-metro-cloud-save","d1":true}` 且响应头含 `access-control-allow-origin: *`；只看到 `Hello World` 就说明第 1 步没生效（部署到了另一个 Worker）。新版客户端点「测试连接」也会直接提示「响应的不是云存档 Worker」。
 
+## Rust 计算内核与显示性能（界面不变）
+
+游戏没有传统服务端：所谓「后端」就是**模拟计算内核**。原版已带一个 Rust/WASM 内核（`src-sim/road.rs` → `js/road-kernel.js`）负责道路最短路；社区版把第二重的**地铁广义成本最短路**也用 Rust 重写，两者构成模拟层的数值计算主体，JS 只做编排、UI 与回退。
+
+| 内核 | Rust 源码 | 生成文件 | 对应原版函数 |
+| --- | --- | --- | --- |
+| 道路分配 | `src-sim/road.rs` | `js/road-kernel.js` | `carTree` / `carOriginRow` |
+| 地铁最短路 | `src-sim/skim.rs` | `js/skim-kernel.js` | `metroTree` |
+
+- **逐位等价**：不启用快速数学、不重排求和；f32 结果按 JS 的 `Float32Array` 语义在 f64 计算后舍入一次，最小堆的平局顺序保持一致。`scripts/test-skim-kernel.mjs` 用 6 组随机线网把 Rust/WASM 输出与原版 JS `metroTree` 逐字节比对，每次 `node scripts/build.mjs` 都会跑。
+- **玩法与地图数据不变**：`js/geo_*.js`、`js/data_*.js` 一字未改；`sim.js` 只新增内核接入分支，内核异常或 WASM 不可用自动退回原版 JS 路径，交通缓存指纹 `js/sim-stamp.js` 已随之更新。
+- **重建内核**：`scripts/build-skim-kernel.mjs`（`--check` / `--test` / 默认构建），需要 `rustc` 与 `wasm32-unknown-unknown` 目标；也可在 Actions 手动运行「重建 Rust 计算内核」，CI 会跑 Rust 单元测试、重新生成并回写两个内核文件。
+- **显示层优化**：`js/display-perf.js` 缓存 Canvas 文本测量（键含语言，语言切换 / 字体加载 / resize 时清空），并给全屏画布加 `contain` 提示缩小重排范围。**不改变任何界面结构、颜色与绘制内容**，原版画质自适应、静止降频、跳月降频逻辑照旧。
+
 ## GitHub Actions 构建固定签名 release 产物
 
 推送 `main`、打 `v*` 标签或手动运行 workflow 触发 `.github/workflows/build-clients.yml`，**只输出两个 release 产物**：

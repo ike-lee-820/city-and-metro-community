@@ -27,6 +27,7 @@ await writeFile(path.join(root, 'js/legal.js'), "'use strict';\n// 由 scripts/b
 await geoIndex(root, true);
 await checkRoadKernel();
 await checkSkimKernel();
+await import('./test-skim-kernel.mjs');
 await simulationStamp(true);
 // 每次发布构建都检查存储异常恢复、旧地图迁移与历代存档的读回。
 await import('./test-save-storage.mjs');
