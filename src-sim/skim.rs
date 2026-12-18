@@ -127,7 +127,7 @@ mod tests {
     }
     #[test] fn tree_and_skim_match_javascript_semantics() {
         let mut r=fixture();assert!(r.solve());
-        assert_eq!(r.n_ord,[4,4]);
+        assert_eq!(r.n_ord,[4,2]); // 第二行从车站 1 出发只能到达节点 1、3
         // row 0: from station 0; dq is round(dist*100)
         assert_eq!(r.dq_order_check(),(vec![0,100,100,200],vec![0,1,2,3]));
         assert_eq!(r.gt[0],INF as f32);                 // t === s
