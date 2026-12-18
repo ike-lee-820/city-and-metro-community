@@ -34,7 +34,7 @@ impl Skim {
             heap_k:vec![0.;na+nn+4],heap_v:vec![0;na+nn+4]}
     }
     fn validate(&self)->bool {
-        let nn=self.nn as i32;let ne=self.ne as i32;let na=self.na as i32;let n=self.n as i32;
+        let nn=self.nn as i32;let ne=self.ne as i32;let na=self.na as i32;
         let ranges=|a:&[i32],end:i32|a.first()==Some(&0)&&a.last()==Some(&end)&&a.windows(2).all(|p|p[0]>=0&&p[0]<=p[1]);
         ranges(&self.out_start,na)&&self.out_edge.iter().all(|&i|i>=0&&i<ne)
             &&self.e_to.iter().all(|&i|i>=0&&i<nn)&&self.exits.iter().all(|&i|i>=0&&i<nn)
@@ -72,8 +72,9 @@ impl Skim {
                     let nd=du+get(&self.cost,e) as f64;
                     if nd<get(&self.dist,v) {
                         set(&mut self.dist,v,nd);
-                        set(&mut self.dtm,v,(get(&self.dtm,u) as f64+get(&self.t_act,e) as f64) as f32);
-                        set(&mut self.dkm,v,(get(&self.dkm,u) as f64+get(&self.e_km,e) as f64) as f32);
+                        let dt=(get(&self.dtm,u) as f64+get(&self.t_act,e) as f64) as f32;
+                        let dk=(get(&self.dkm,u) as f64+get(&self.e_km,e) as f64) as f32;
+                        set(&mut self.dtm,v,dt);set(&mut self.dkm,v,dk);
                         self.push(&mut count,nd,v as i32);
                     }
                 }
