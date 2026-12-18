@@ -1,0 +1,42 @@
+name: 发布客户端到 Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 已完成的构建 run ID
+        required: false
+        default: '50286613324'
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 下载构建产物
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh run download "${{ inputs.run_id }}" --repo "${{ github.repository }}" \
+            --name city-and-metro-apk --name city-and-metro-exe --dir ./out
+          find ./out -type f -printf '%p %s bytes\n'
+      - name: 创建/更新 Release 并上传 APK 与 EXE
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v3.4.0-community"
+          APK=$(find ./out -name '*.apk' -type f | head -1)
+          EXE=$(find ./out -name '*.exe' -type f | head -1)
+          test -n "$APK" && test -n "$EXE"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" "$EXE" --clobber
+          else
+            gh release create "$TAG" "$APK" "$EXE" \
+              --title "城市与地铁 社区修改版 v3.4.0 客户端" \
+              --notes "非官方社区修改版，仅限非商业使用。原版版权归 VinsonFung 所有。APK 为 debug 签名、EXE 为未签名便携版，供自测使用。详见仓库 COMMUNITY_EDITION.md 与 README.community.md。"
+          fi
+          gh release view "$TAG" --json assets --jq '.assets[].browser_download_url'
