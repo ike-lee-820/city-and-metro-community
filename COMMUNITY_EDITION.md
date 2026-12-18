@@ -1,0 +1,31 @@
+# 社区修改版声明 / Community Edition Notice
+
+> **这是《城市与地铁》的社区修改版，不是官方版本。**
+> 原版作者：**VinsonFung** · 原版仓库：<https://github.com/VinsonFung/city-and-metro>
+
+本仓库基于原版网页版 v3.4.0 制作，遵守原版的非商业许可，仅用于学习、研究与非商业游玩、修改与分享。
+
+## 许可与署名（必须保留）
+
+- 原版著作权：`Copyright © 2026 VinsonFung. All rights reserved.`
+- 原版与社区改版**均严禁商业使用**：不得收费游玩、出售、投放广告、接受商业赞助或用于其他商业变现；免费发布、修改或改名不构成例外。
+- 完整保留 `LICENSE.txt`、`THIRD_PARTY_NOTICES.txt`、`licenses/` 与 `js/vendor/` 下各第三方许可文件及署名。
+- OpenStreetMap 地理数据遵循 **ODbL 1.0**，版权归 © OpenStreetMap 贡献者所有；详见 `licenses/ODbL-1.0.txt` 与 `THIRD_PARTY_NOTICES.txt`。游戏自有代码的许可与地理数据库许可分别适用。
+- OpenCC-JS（MIT / Apache-2.0）、pinyin-pro 3.29.5（MIT）、Three.js 0.170.0（MIT）、Simple Icons（CC0 1.0）、Rust 标准库（MIT OR Apache-2.0）等第三方组件保留各自许可。
+- 游戏界面左上/左下常驻「社区修改版 · 非官方」角标并提供原版链接；发布网站时请保持该标注醒目可见，且**不得冒充官方版本**。
+- 本仓库不会向原版仓库提交 Pull Request。
+
+## 相对原版的修改（清楚说明）
+
+新增内容，均为外围增量，**核心玩法、模拟规则、地图数据、地理数据库、存档格式与原版 `js/geo_*.js` / `js/data_*.js` 一字未改**：
+
+1. **三端界面适配**：新增 `js/device-profile.js` 与 `css/community.css`，在原版 mobile / desktop 两级断点之外补出独立 `tablet` 档，输出 `data-device` / `data-input`，提供触控目标下限、安全区与大屏信息密度规则，并允许在「社区版设置」中手动锁定档位。原 `css/style.css` 未修改。
+2. **本地资源与本地计算**：新增 `sw.js` 与 `js/offline-runtime.js`，把首次联网读取收敛为「下载到本地一次」，后台预缓存 `game-manifest.json` 列出的全部资源并可断点续缓存；APK / EXE 内资源直接内嵌。所有模拟、寻路、瓦片与渲染计算仍在客户端 Worker / WASM 内核内完成，云存档之外不发起任何数据请求。
+3. **语言切换优化**：改造 `js/i18n.js` 的译文缓存为按语言分区，切换时不再全量清空；同语言重复调用直接跳过；可见控件同步翻译、其余节点按帧分片；新增 `js/i18n-fast.js` 在游戏空闲时预构建 21 张地图的地名表、词典 trie、英文模板与繁体转换器。显示层翻译，存档与模型字符串仍保持原文。
+4. **云存档**：新增 `js/cloud-save.js` 与 `cloudflare/worker/`（Cloudflare Worker + D1）。同步码本地随机生成，服务端只存 SHA-256；上传的是原版存档信封原文，下载后走原版 `CM.Save.importText` 校验并另存为本地手动存档。为支持只读上传，仅在 `js/save.js` 末尾新增 `Save.readText()`，既有存档逻辑未改。网络失败自动降级为本地存档。
+5. **客户端与 CI**：新增 `desktop/electron-main.cjs`（本地 127.0.0.1 静态服务 + Electron 窗口）、`capacitor.config.json`、`package.json` 与 `.github/workflows/build-clients.yml`（GitHub Actions 构建 APK 与 EXE）。
+6. 入口 `index.html` 新增上述样式与脚本引用；`scripts/build.mjs` 增加把 `sw.js` 复制进 `dist` 的步骤。
+
+## 云存档与合规边界
+
+云存档服务由使用者自行部署到自己的 Cloudflare 账号，本仓库不提供、不托管、不运营任何在线服务，也不收集玩家数据。请以非商业、无广告、无赞助的方式使用；若对外发布，须保留本声明与上述署名。

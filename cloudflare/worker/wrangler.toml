@@ -1,0 +1,17 @@
+name = "city-and-metro-cloud-save"
+main = "src/index.js"
+compatibility_date = "2026-10-17"
+
+# 把 database_id 换成 `npx wrangler d1 create city-and-metro-saves` 输出的 ID
+[[d1_databases]]
+binding = "DB"
+database_name = "city-and-metro-saves"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+[vars]
+# 单存档 8 MB / 每账号 50 个存档 / 每账号 100 MB（在 src/index.js 中作为默认值，可按需修改）
+
+# 部署：
+#   npx wrangler d1 create city-and-metro-saves
+#   npx wrangler d1 execute city-and-metro-saves --remote --file=./schema.sql
+#   npx wrangler deploy

@@ -1,0 +1,13 @@
+{
+  "appId": "community.cityandmetro.app",
+  "appName": "城市与地铁 社区版",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#eaf1f7"
+  }
+}

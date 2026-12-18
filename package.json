@@ -1,0 +1,44 @@
+{
+  "name": "city-and-metro-community",
+  "version": "3.4.0",
+  "private": true,
+  "description": "城市与地铁 社区修改版：三端界面适配、本地离线资源、语言切换优化与 Cloudflare Worker + D1 云存档。非商业使用，原版版权归 VinsonFung 所有。",
+  "license": "SEE LICENSE IN LICENSE.txt",
+  "main": "desktop/electron-main.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "verify": "node scripts/verify-game.mjs",
+    "verify:dist": "node scripts/verify-game.mjs --dist",
+    "cap:sync": "cap sync android",
+    "electron": "electron desktop/electron-main.cjs",
+    "dist:exe": "electron-builder --win portable --x64"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/cli": "^6.2.0",
+    "@capacitor/core": "^6.2.0",
+    "electron": "^31.7.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "community.cityandmetro.desktop",
+    "productName": "CityAndMetro-Community",
+    "copyright": "Copyright © 2026 VinsonFung. Non-commercial use only. Community modification.",
+    "files": [
+      "desktop/**/*",
+      "dist/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "compression": "maximum",
+    "win": {
+      "target": "portable"
+    },
+    "portable": {
+      "artifactName": "CityAndMetro-Community-${version}.exe"
+    },
+    "directories": {
+      "output": "dist-electron"
+    }
+  }
+}
