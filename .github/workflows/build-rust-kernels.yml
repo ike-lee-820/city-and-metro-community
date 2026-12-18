@@ -1,0 +1,43 @@
+name: 重建 Rust 计算内核
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 安装 wasm32 目标
+        run: rustup target add wasm32-unknown-unknown
+      - name: Rust 单元测试
+        run: |
+          node scripts/build-road-kernel.mjs --test
+          node scripts/build-skim-kernel.mjs --test
+      - name: 编译两个 Rust 内核
+        run: |
+          node scripts/build-road-kernel.mjs
+          node scripts/build-skim-kernel.mjs
+          node scripts/build-road-kernel.mjs --check
+          node scripts/build-skim-kernel.mjs --check
+          ls -lh js/road-kernel.js js/skim-kernel.js
+      - name: 回写生成文件
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add js/road-kernel.js js/skim-kernel.js
+          if git diff --cached --quiet; then echo '内核无变化'; else git commit -m 'CI: 重新生成 Rust/WASM 计算内核 [skip actions]'; git push; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-kernels
+          path: |
+            js/road-kernel.js
+            js/skim-kernel.js
+          retention-days: 7

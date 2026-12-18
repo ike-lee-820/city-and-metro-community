@@ -577,10 +577,15 @@
   // 六百多座车站时主线程上要算一两秒、按帧切片后改线等待很久。各线程分摊一段起点，算完把这些起点的行转移回来、
   // 拷入同一套数组；算法与主线程完全相同（同一个 metroTree），结果逐位一致。工作线程不可用时照旧在主线程计算
   function skimWorkerMain() {
-    let net = null, id = 0, heap = null, work = null;
+    let net = null, id = 0, heap = null, work = null, kernel = null;
     onmessage = function (e) {
       const m = e.data;
-      if (m.type === 'net') { net = m.net; id = m.id; heap = new Heap(1024); work = { dist: new Float64Array(net.nNodes), dtm: new Float32Array(net.nNodes), dkm: new Float32Array(net.nNodes), tw: loadTemp(net.nNodes, net.nE) }; return; }
+      if (m.type === 'net') {
+        net = m.net; id = m.id; heap = new Heap(1024);
+        work = { dist: new Float64Array(net.nNodes), dtm: new Float32Array(net.nNodes), dkm: new Float32Array(net.nNodes), tw: loadTemp(net.nNodes, net.nE) };
+        try { kernel = m.kernel ? skimKernelWorker(m.kernel, net) : null; } catch (err) { kernel = null; }
+        return;
+      }
       if (!net || id !== m.id) { postMessage({ req: m.req, part: m.part, stale: true }); return; }
       const N = net.N, nn = net.nNodes, n = m.s1 - m.s0;
       if (m.type === 'load') {
@@ -591,6 +596,17 @@
         return;
       }
       if (m.type !== 'skim') return;
+      // Rust/WASM 内核与 metroTree 逐位等价：一次算完整段起点，省去 JS 每站的堆操作。
+      if (kernel) {
+        let store;
+        try { store = kernel.solve(m.s0, m.s1, m.cost, m.tAct, m.tpen); }
+        catch (err) { kernel = null; }   // 内核异常时退回原版 JS 路径，不影响求解
+        if (store) {
+          postMessage({ req: m.req, part: m.part, s0: m.s0, s1: m.s1, store: store, wasm: true },
+            [store.gt.buffer, store.tm.buffer, store.km.buffer, store.dq.buffer, store.order.buffer, store.nOrd.buffer]);
+          return;
+        }
+      }
       // 上一轮的路径表还回来继续用：每轮不再重新申请上百 MB 内存
       const old = m.reuse, fit = old && old.dq && old.dq.length === n * nn, P16 = nn < 65535 && net.nE < 65535 ? Uint16Array : Int32Array;
       const store = { gt: new Float32Array(n * N), tm: new Float32Array(n * N), km: new Float32Array(n * N), dq: fit ? old.dq : new P16(n * nn), order: fit ? old.order : new P16(n * nn), nOrd: fit ? old.nOrd : new Int32Array(n) };
@@ -608,7 +624,9 @@
       try {
         if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || !URL.createObjectURL) throw new Error('Worker 不可用');
         const H = U.Heap, hp = H.prototype;
+        const skim = CM.SkimKernel;
         const src = '"use strict";\nconst INF=' + INF + ';\n' + H.toString() + '\nHeap.prototype.clear=' + hp.clear.toString() + ';\nHeap.prototype.push=' + hp.push.toString() + ';\nHeap.prototype.pop=' + hp.pop.toString() + ';\n' +
+          (skim ? skim.worker.toString() : 'function skimKernelWorker(){return null;}\n') +
           metroTree.toString() + '\n' + metroLoadBlock.toString() + '\n' + loadTemp.toString() + '\n' + skimWorkerMain.toString() + '\nskimWorkerMain();\n';
         url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
         this.list = [];
@@ -670,7 +688,8 @@
         try {
           if (s.netId !== j.req.nid) {
             const n = j.req.net;
-            s.w.postMessage({ type: 'net', id: j.req.nid, net: { N: n.N, nNodes: n.nNodes, nE: n.nE, outStart: n.outStart, outEdge: n.outEdge, inStart: n.inStart, inEdge: n.inEdge, eTo: n.eTo, eKm: n.eKm, eFrom: n.eFrom, exits: n.exits } });
+            const msg = { type: 'net', id: j.req.nid, net: { N: n.N, nNodes: n.nNodes, nE: n.nE, outStart: n.outStart, outEdge: n.outEdge, inStart: n.inStart, inEdge: n.inEdge, eTo: n.eTo, eKm: n.eKm, eFrom: n.eFrom, exits: n.exits }, kernel: CM.SkimKernel && CM.SkimKernel.module };
+            try { s.w.postMessage(msg); } catch (err) { msg.kernel = null; s.w.postMessage(msg); }
             s.netId = j.req.nid;
           }
           if (j.type === 'load') { s.w.postMessage({ type: 'load', id: j.req.nid, req: j.req.id, part: j.part, s0: j.s0, s1: j.s1, D: j.D, dq: j.dq, order: j.order, nOrd: j.nOrd, cost: j.cost, th: j.th, gap: j.gap }, [j.D.buffer, j.dq.buffer, j.order.buffer, j.nOrd.buffer, j.cost.buffer]); j.D = j.dq = j.order = j.nOrd = j.cost = null; }
