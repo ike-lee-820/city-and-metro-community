@@ -65,15 +65,18 @@ npx wrangler deploy                                    # 按 routes 绑定自定
 - 配额：单存档 8 MB、每账号 50 个存档、每账号 100 MB（可在 `cloudflare/worker/src/index.js` 调整）。
 - 服务由使用者自行部署，本仓库不托管、不运营在线服务。
 
-## GitHub Actions 构建 APK 与 EXE
+## GitHub Actions 构建固定签名 release 产物
 
-推送 `main`、打 `v*` 标签或手动运行 workflow 都会触发 `.github/workflows/build-clients.yml`：
+推送 `main`、打 `v*` 标签或手动运行 workflow 触发 `.github/workflows/build-clients.yml`，**只输出两个 release 产物**：
 
-- `web`：跑 `node scripts/build.mjs` 产出 `web-dist` 产物；
-- `apk`：Capacitor + Android Gradle 产出 debug APK（产物 `city-and-metro-apk`）；
-- `exe`：Windows 上 electron-builder 产出便携版 EXE（产物 `city-and-metro-exe`）。
+| 产物 | 生成方式 | 固定签名 |
+| --- | --- | --- |
+| `CityAndMetro-Community-3.4.0.apk` | `./gradlew assembleRelease` | RSA 2048 keystore（SHA-256 `D9:AA:99:A7:F4:E3:0E:39:...`），可覆盖安装 |
+| `CityAndMetro-Community-3.4.0.exe` | electron-builder `--win portable` | 自签代码签名证书（SHA-256 `63:70:7D:78:D2:36:08:3B:...`），Authenticode 签名 |
 
-在 Actions 页面对应 run 的 Artifacts 区即可下载。APK 为 debug 签名，EXE 为未签名便携版，仅供非商业自用与测试。
+签名密钥与证书**只在 GitHub Actions Secrets**（`CM_ANDROID_KEYSTORE_BASE64`、`CM_KEYSTORE_PASSWORD`、`CM_KEY_ALIAS`、`CM_KEY_PASSWORD`、`CM_WIN_CSC_LINK`、`CM_WIN_CSC_PASSWORD`），仓库内没有私钥，每次构建复用同一套密钥，签名保持不变。`scripts/patch-android-signing.mjs` 在 CI 里给 Capacitor 生成的 `android/app/build.gradle` 注入 `signingConfigs.release`；`apk-cert.txt` 步骤会核对 APK 证书指纹。`web` job 的 `internal-web-dist` 是内部中间产物，构建完成后自动删除。
+
+构建成功后 `publish-release.yml` 自动把这两个文件上传到 Release `v3.4.0-community`，并清除旧的 debug 资产，Release 里**只有 release apk 与 exe**。仅供非商业自用与测试；自签 EXE 首次运行仍会显示「未知发布者」，属正常现象。
 
 ## 校验
 

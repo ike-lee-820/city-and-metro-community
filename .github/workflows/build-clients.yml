@@ -8,10 +8,11 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   web:
-    name: 构建网页版 dist
+    name: 构建网页版 dist（内部中间产物）
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,14 +23,19 @@ jobs:
         run: node scripts/build.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: web-dist
+          name: internal-web-dist
           path: dist/
-          retention-days: 14
+          retention-days: 1
 
   apk:
-    name: 构建 Android APK
+    name: 构建固定签名 release APK
     needs: web
     runs-on: ubuntu-latest
+    env:
+      CM_KEYSTORE_FILE: ${{ github.workspace }}/android/app/cm-release.keystore
+      CM_KEYSTORE_PASSWORD: ${{ secrets.CM_KEYSTORE_PASSWORD }}
+      CM_KEY_ALIAS: ${{ secrets.CM_KEY_ALIAS }}
+      CM_KEY_PASSWORD: ${{ secrets.CM_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,7 +54,7 @@ jobs:
           "$SM" "platforms;android-34" "build-tools;34.0.0" "platform-tools" || true
       - uses: actions/download-artifact@v4
         with:
-          name: web-dist
+          name: internal-web-dist
           path: dist
       - name: 安装 Capacitor 依赖
         run: npm install --no-audit --no-fund
@@ -56,20 +62,44 @@ jobs:
         run: |
           npx cap add android
           npx cap sync android
-      - name: Gradle 构建 debug APK
+      - name: 还原固定 release 密钥（仓库内不含私钥）
+        env:
+          CM_ANDROID_KEYSTORE_BASE64: ${{ secrets.CM_ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$CM_ANDROID_KEYSTORE_BASE64" | base64 -d > "$CM_KEYSTORE_FILE"
+          test -s "$CM_KEYSTORE_FILE"
+          keytool -list -keystore "$CM_KEYSTORE_FILE" -storepass "$CM_KEYSTORE_PASSWORD" -alias "$CM_KEY_ALIAS" >/dev/null
+          echo "fixed release keystore restored"
+      - name: 注入 signingConfigs.release
+        run: node scripts/patch-android-signing.mjs
+      - name: Gradle 构建 release APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+      - name: 校验 APK 证书指纹
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER=$(find "$SDK/build-tools" -name apksigner -type f | sort | tail -1)
+          "$APKSIGNER" verify --print-certs android/app/build/outputs/apk/release/*.apk | tee apk-cert.txt
+          tr -d ':' < apk-cert.txt | grep -qi 'd9aa99a7f4e30e39'
+      - name: 规范化 release 产物名
+        run: cp android/app/build/outputs/apk/release/app-release.apk CityAndMetro-Community-3.4.0.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: city-and-metro-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: city-and-metro-release-apk
+          path: CityAndMetro-Community-3.4.0.apk
           if-no-files-found: error
           retention-days: 30
+      - name: 清除工作区内的密钥副本
+        if: always()
+        run: rm -f "$CM_KEYSTORE_FILE" apk-cert.txt
 
   exe:
-    name: 构建 Windows EXE
+    name: 构建固定签名 release EXE
     needs: web
     runs-on: windows-latest
+    env:
+      CSC_LINK: ${{ secrets.CM_WIN_CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.CM_WIN_CSC_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -77,15 +107,28 @@ jobs:
           node-version: '20'
       - uses: actions/download-artifact@v4
         with:
-          name: web-dist
+          name: internal-web-dist
           path: dist
       - name: 安装 Electron 依赖
         run: npm install --no-audit --no-fund
-      - name: electron-builder 打包便携版
+      - name: electron-builder 打包并签名便携版
         run: npx electron-builder --win portable --x64
       - uses: actions/upload-artifact@v4
         with:
-          name: city-and-metro-exe
+          name: city-and-metro-release-exe
           path: dist-electron/*.exe
           if-no-files-found: error
           retention-days: 30
+
+  cleanup:
+    name: 清理内部中间产物
+    needs: [web, apk, exe]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: 删除 internal-web-dist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ID=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '.artifacts[] | select(.name=="internal-web-dist") | .id' | head -1)
+          if [ -n "$ID" ]; then gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$ID"; fi

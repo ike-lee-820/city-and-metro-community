@@ -23,7 +23,7 @@
 2. **本地资源与本地计算**：新增 `sw.js` 与 `js/offline-runtime.js`，把首次联网读取收敛为「下载到本地一次」，后台预缓存 `game-manifest.json` 列出的全部资源并可断点续缓存；APK / EXE 内资源直接内嵌。所有模拟、寻路、瓦片与渲染计算仍在客户端 Worker / WASM 内核内完成，云存档之外不发起任何数据请求。
 3. **语言切换优化**：改造 `js/i18n.js` 的译文缓存为按语言分区，切换时不再全量清空；同语言重复调用直接跳过；可见控件同步翻译、其余节点按帧分片；新增 `js/i18n-fast.js` 在游戏空闲时预构建 21 张地图的地名表、词典 trie、英文模板与繁体转换器。显示层翻译，存档与模型字符串仍保持原文。
 4. **云存档**：新增 `js/cloud-save.js` 与 `cloudflare/worker/`（Cloudflare Worker + D1）。同步码本地随机生成，服务端只存 SHA-256；上传的是原版存档信封原文，下载后走原版 `CM.Save.importText` 校验并另存为本地手动存档。为支持只读上传，仅在 `js/save.js` 末尾新增 `Save.readText()`，既有存档逻辑未改。网络失败自动降级为本地存档。
-5. **客户端与 CI**：新增 `desktop/electron-main.cjs`（本地 127.0.0.1 静态服务 + Electron 窗口）、`capacitor.config.json`、`package.json` 与 `.github/workflows/build-clients.yml`（GitHub Actions 构建 APK 与 EXE）。
+5. **客户端与 CI**：新增 `desktop/electron-main.cjs`（本地 127.0.0.1 静态服务 + Electron 窗口）、`capacitor.config.json`、`package.json`、`.github/workflows/build-clients.yml` 与 `publish-release.yml`、`scripts/patch-android-signing.mjs`。只输出固定签名的 release APK 与 EXE：密钥与代码签名证书仅存于 GitHub Actions Secrets，仓库内不含私钥，每次构建复用同一套密钥。
 6. 入口 `index.html` 新增上述样式与脚本引用；`scripts/build.mjs` 增加把 `sw.js` 复制进 `dist` 的步骤。
 
 ## 云存档与合规边界

@@ -1,12 +1,15 @@
 name: 发布客户端到 Release
 
 on:
+  workflow_run:
+    workflows: ['构建 APK 与 EXE']
+    types: [completed]
   workflow_dispatch:
     inputs:
       run_id:
-        description: 已完成的构建 run ID
+        description: 已完成的构建 run ID（留空自动取最新成功 run）
         required: false
-        default: '50286613324'
+        default: ''
 
 permissions:
   contents: write
@@ -14,29 +17,49 @@ permissions:
 
 jobs:
   publish:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: 下载构建产物
+      - name: 确定构建 run
+        id: run
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh run download "${{ inputs.run_id }}" --repo "${{ github.repository }}" \
-            --name city-and-metro-apk --name city-and-metro-exe --dir ./out
-          find ./out -type f -printf '%p %s bytes\n'
-      - name: 创建/更新 Release 并上传 APK 与 EXE
+          ID="${{ github.event.workflow_run.id }}"
+          if [ -z "$ID" ]; then ID="${{ inputs.run_id }}"; fi
+          if [ -z "$ID" ]; then
+            ID=$(gh run list --repo "${{ github.repository }}" --workflow '构建 APK 与 EXE' --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          fi
+          test -n "$ID"
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+          echo "publishing from run $ID"
+      - name: 下载固定签名 release 产物（仅 apk + exe）
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh run download "${{ steps.run.outputs.id }}" --repo "${{ github.repository }}" \
+            --name city-and-metro-release-apk --name city-and-metro-release-exe --dir ./out
+          find ./out -type f -printf '%f %s bytes\n'
+      - name: 发布 Release（只保留 release apk 与 exe）
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v3.4.0-community"
-          APK=$(find ./out -name '*.apk' -type f | head -1)
-          EXE=$(find ./out -name '*.exe' -type f | head -1)
+          APK_NAME="CityAndMetro-Community-3.4.0.apk"
+          EXE_NAME="CityAndMetro-Community-3.4.0.exe"
+          APK=$(find ./out -name "$APK_NAME" -type f | head -1)
+          EXE=$(find ./out -name "$EXE_NAME" -type f | head -1)
           test -n "$APK" && test -n "$EXE"
           if gh release view "$TAG" >/dev/null 2>&1; then
+            for ID in $(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq ".assets[] | select(.name != \"$APK_NAME\" and .name != \"$EXE_NAME\") | .id"); do
+              echo "removing outdated asset $ID"
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$ID"
+            done
             gh release upload "$TAG" "$APK" "$EXE" --clobber
           else
             gh release create "$TAG" "$APK" "$EXE" \
-              --title "城市与地铁 社区修改版 v3.4.0 客户端" \
-              --notes "非官方社区修改版，仅限非商业使用。原版版权归 VinsonFung 所有。APK 为 debug 签名、EXE 为未签名便携版，供自测使用。详见仓库 COMMUNITY_EDITION.md 与 README.community.md。"
+              --title "城市与地铁 社区修改版 v3.4.0 客户端（固定签名 release）" \
+              --notes "非官方社区修改版，仅限非商业使用。原版版权归 VinsonFung 所有。仅提供固定签名的 release APK 与 EXE。详见仓库 COMMUNITY_EDITION.md 与 README.community.md。"
           fi
           gh release view "$TAG" --json assets --jq '.assets[].browser_download_url'
