@@ -39,15 +39,20 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh run download "${{ steps.run.outputs.id }}" --repo "${{ github.repository }}" \
-            --name city-and-metro-release-apk --name city-and-metro-release-exe --dir ./out
+            --name city-and-metro-release-apk --name city-and-metro-release-exe --name release-version --dir ./out
           find ./out -type f -printf '%f %s bytes\n'
+          test -s ./out/release-version/version.txt || { echo "::error::该构建未产出版本信息，无法发布"; exit 1; }
       - name: 发布 Release（只保留 release apk 与 exe）
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v3.4.0-community"
-          APK_NAME="CityAndMetro-Community-3.4.0.apk"
-          EXE_NAME="CityAndMetro-Community-3.4.0.exe"
+          VERSION=$(cat ./out/release-version/version.txt)
+          CODE=$(cat ./out/release-version/code.txt)
+          test -n "$VERSION" && test -n "$CODE"
+          TAG="v$VERSION"
+          APK_NAME="CityAndMetro-Community-$VERSION.apk"
+          EXE_NAME="CityAndMetro-Community-$VERSION.exe"
+          echo "发布版本 $TAG（Android versionCode $CODE）"
           APK=$(find ./out -name "$APK_NAME" -type f | head -1)
           EXE=$(find ./out -name "$EXE_NAME" -type f | head -1)
           test -n "$APK" && test -n "$EXE"
@@ -59,7 +64,7 @@ jobs:
             gh release upload "$TAG" "$APK" "$EXE" --clobber
           else
             gh release create "$TAG" "$APK" "$EXE" \
-              --title "城市与地铁 社区修改版 v3.4.0 客户端（固定签名 release）" \
-              --notes "非官方社区修改版，仅限非商业使用。原版版权归 VinsonFung 所有。仅提供固定签名的 release APK 与 EXE。详见仓库 COMMUNITY_EDITION.md 与 README.community.md。"
+              --title "城市与地铁 社区修改版 $TAG 客户端（固定签名 release）" \
+              --notes "非官方社区修改版 $TAG，基于原版网页版 3.4.0 内核，仅限非商业使用。原版版权归 VinsonFung 所有。仅提供固定签名的 release APK 与 EXE（Android versionCode $CODE）。详见仓库 COMMUNITY_EDITION.md 与 README.community.md。"
           fi
           gh release view "$TAG" --json assets --jq '.assets[].browser_download_url'

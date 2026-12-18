@@ -2,20 +2,78 @@ name: 构建 APK 与 EXE
 
 on:
   workflow_dispatch:
+    inputs:
+      bump:
+        description: 版本迭代（patch/minor/major/none）
+        required: false
+        default: 'patch'
   push:
     branches: [main]
-    tags: ['v*']
 
 permissions:
   contents: write
   actions: write
 
+concurrency:
+  group: community-release-version
+  cancel-in-progress: false
+
 env:
-  APK_NAME: CityAndMetro-Community-3.4.0.apk
-  EXE_NAME: CityAndMetro-Community-3.4.0.exe
   CERT_SHA256: d9aa99a7f4e30e39
 
 jobs:
+  version:
+    name: 迭代社区发行版本
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+      code: ${{ steps.bump.outputs.code }}
+      tag: ${{ steps.bump.outputs.tag }}
+      apk: ${{ steps.bump.outputs.apk }}
+      exe: ${{ steps.bump.outputs.exe }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 计算并回写新版本
+        id: bump
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUMP: ${{ inputs.bump || (github.event_name == 'push' && 'patch' || 'none') }}
+        run: |
+          V0=$(node scripts/community-version.mjs --read | cut -d' ' -f1)
+          # 版本文件里的版本尚未发布时用它首发，不额外递增；已发布过才按 BUMP 迭代。
+          if gh release view "v$V0" >/dev/null 2>&1; then KIND="$BUMP"; else KIND=none; echo "首发版本 $V0，不递增"; fi
+          node scripts/community-version.mjs --bump "$KIND" | tee bump.txt
+          V=$(node scripts/community-version.mjs --read | cut -d' ' -f1)
+          C=$(node scripts/community-version.mjs --read | cut -d' ' -f2)
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "code=$C" >> "$GITHUB_OUTPUT"
+          echo "tag=v$V" >> "$GITHUB_OUTPUT"
+          echo "apk=CityAndMetro-Community-$V.apk" >> "$GITHUB_OUTPUT"
+          echo "exe=CityAndMetro-Community-$V.exe" >> "$GITHUB_OUTPUT"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add community-version.json
+          if git diff --cached --quiet; then echo '版本号无变化，不回写'; else
+            git commit -m "CI: 社区发行版本迭代至 $V [skip ci]"
+            git push origin HEAD:main
+          fi
+      - name: 输出版本产物
+        run: |
+          mkdir -p release-version
+          echo "${{ steps.bump.outputs.version }}" > release-version/version.txt
+          echo "${{ steps.bump.outputs.code }}" > release-version/code.txt
+          echo "${{ steps.bump.outputs.tag }}" > release-version/tag.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-version
+          path: release-version/
+          if-no-files-found: error
+          retention-days: 7
+
   web:
     name: 构建网页版 dist（内部中间产物）
     runs-on: ubuntu-latest
@@ -45,10 +103,13 @@ jobs:
 
   apk:
     name: 构建固定签名 release APK
-    needs: web
+    needs: [web, version]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
+      APK_NAME: ${{ needs.version.outputs.apk }}
+      CM_VERSION: ${{ needs.version.outputs.version }}
+      CM_VERSION_CODE: ${{ needs.version.outputs.code }}
       CM_KEYSTORE_FILE: ${{ github.workspace }}/android/app/cm-release.keystore
       CM_KEYSTORE_PASSWORD: ${{ secrets.CM_KEYSTORE_PASSWORD }}
       CM_KEY_ALIAS: ${{ secrets.CM_KEY_ALIAS }}
@@ -103,6 +164,8 @@ jobs:
           CM_ANDROID_KEYSTORE_BASE64: ${{ secrets.CM_ANDROID_KEYSTORE_BASE64 }}
       - name: 注入 signingConfigs.release
         run: node scripts/patch-android-signing.mjs
+      - name: 写入社区发行版本（versionName / versionCode）
+        run: node scripts/patch-android-version.mjs
       - name: Gradle 构建 release APK
         working-directory: android
         run: |
@@ -139,10 +202,12 @@ jobs:
 
   exe:
     name: 构建固定签名 release EXE
-    needs: web
+    needs: [web, version]
     runs-on: windows-latest
     timeout-minutes: 45
     env:
+      EXE_NAME: ${{ needs.version.outputs.exe }}
+      CM_VERSION: ${{ needs.version.outputs.version }}
       CSC_LINK: ${{ secrets.CM_WIN_CSC_LINK }}
       CSC_KEY_PASSWORD: ${{ secrets.CM_WIN_CSC_PASSWORD }}
     steps:
@@ -159,11 +224,16 @@ jobs:
         run: |
           for ($i=1; $i -le 3; $i++) { npm install --no-audit --no-fund; if ($LASTEXITCODE -eq 0) { break }; Write-Host "npm install 第 $i 次失败，重试"; Start-Sleep (15*$i) }
           if (-not (Test-Path 'node_modules/electron')) { throw 'Electron 依赖安装失败' }
+      - name: 同步社区发行版本号
+        shell: pwsh
+        run: |
+          npm pkg set version=$env:CM_VERSION
+          node -e "const v=require('./package.json').version; if(v!==process.env.CM_VERSION) throw Error('版本不一致'); console.log('package version = '+v)"
       - name: electron-builder 打包并签名便携版
         shell: pwsh
         run: |
           npx electron-builder --win portable --x64
-          if (-not (Test-Path 'dist-electron')) { throw 'dist-electron 未生成' }
+          if (-not (Test-Path "dist-electron/$env:EXE_NAME")) { throw "未生成预期版本产物 $env:EXE_NAME" }
           Get-ChildItem dist-electron -Filter *.exe | Select-Object Name, Length
       - name: 校验 EXE 签名（若配置了证书）
         shell: pwsh

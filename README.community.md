@@ -115,18 +115,32 @@ npx wrangler deploy                                    # 同名部署，直接�
 - **重建内核**：`scripts/build-skim-kernel.mjs`（`--check` / `--test` / 默认构建），需要 `rustc` 与 `wasm32-unknown-unknown` 目标；也可在 Actions 手动运行「重建 Rust 计算内核」，CI 会跑 Rust 单元测试、重新生成并回写两个内核文件。
 - **显示层优化**：`js/display-perf.js` 缓存 Canvas 文本测量（键含语言，语言切换 / 字体加载 / resize 时清空），并给全屏画布加 `contain` 提示缩小重排范围。**不改变任何界面结构、颜色与绘制内容**，原版画质自适应、静止降频、跳月降频逻辑照旧。
 
+## 社区发行版本（独立迭代，不沿用原版号）
+
+`community-version.json` 是唯一版本源，与原版游戏内核版本分离：
+
+| 字段 | 含义 |
+| --- | --- |
+| `version` | 社区发行号，从 `1.0.0` 起独立迭代；用于 Release tag `v<version>` 与产物文件名 |
+| `code` | Android `versionCode`，每次版本变化 +1，保证固定签名 APK 可覆盖安装 |
+| `game` | 原版网页版内核 / 存档版本 `3.4.0`，**只读且永不改动**（存档兼容与多项测试依赖它） |
+
+- 版本文件里的版本**尚未发布**时首发用它、不递增；已发布过之后，每次 push 到 `main` 自动 `patch +1` 并回写版本文件（CI 令牌提交，不会递归触发构建）；手动运行「构建 APK 与 EXE」可选 `patch` / `minor` / `major` / `none`。
+- `js/config.js` 的 `GAME_VERSION`、`game-manifest.json` 的 `version` 保持 `3.4.0` 不动；`package.json` 版本只在 CI 运行器内同步，用于 electron-builder 产物名。
+- 版本迭代由 `scripts/community-version.mjs` 完成，Android 版本由 `scripts/patch-android-version.mjs` 写入 `versionName` / `versionCode`。
+
 ## GitHub Actions 构建固定签名 release 产物
 
-推送 `main`、打 `v*` 标签或手动运行 workflow 触发 `.github/workflows/build-clients.yml`，**只输出两个 release 产物**：
+推送 `main` 或手动运行 workflow 触发 `.github/workflows/build-clients.yml`，**只输出两个 release 产物**（文件名随社区版本迭代）：
 
 | 产物 | 生成方式 | 固定签名 |
 | --- | --- | --- |
-| `CityAndMetro-Community-3.4.0.apk` | `./gradlew assembleRelease` | RSA 2048 keystore（SHA-256 `D9:AA:99:A7:F4:E3:0E:39:...`），可覆盖安装 |
-| `CityAndMetro-Community-3.4.0.exe` | electron-builder `--win portable` | 自签代码签名证书（SHA-256 `63:70:7D:78:D2:36:08:3B:...`），Authenticode 签名 |
+| `CityAndMetro-Community-<version>.apk` | `./gradlew assembleRelease` | RSA 2048 keystore（SHA-256 `D9:AA:99:A7:F4:E3:0E:39:...`），可覆盖安装 |
+| `CityAndMetro-Community-<version>.exe` | electron-builder `--win portable` | 自签代码签名证书（SHA-256 `63:70:7D:78:D2:36:08:3B:...`），Authenticode 签名 |
 
 签名密钥与证书**只在 GitHub Actions Secrets**（`CM_ANDROID_KEYSTORE_BASE64`、`CM_KEYSTORE_PASSWORD`、`CM_KEY_ALIAS`、`CM_KEY_PASSWORD`、`CM_WIN_CSC_LINK`、`CM_WIN_CSC_PASSWORD`），仓库内没有私钥，每次构建复用同一套密钥，签名保持不变。`scripts/patch-android-signing.mjs` 在 CI 里给 Capacitor 生成的 `android/app/build.gradle` 注入 `signingConfigs.release`；`apk-cert.txt` 步骤会核对 APK 证书指纹。`web` job 的 `internal-web-dist` 是内部中间产物，构建完成后自动删除。
 
-构建成功后 `publish-release.yml` 自动把这两个文件上传到 Release `v3.4.0-community`，并清除旧的 debug 资产，Release 里**只有 release apk 与 exe**。仅供非商业自用与测试；自签 EXE 首次运行仍会显示「未知发布者」，属正常现象。
+构建成功后 `publish-release.yml` 读取该次构建的 `release-version` 产物，把两个文件发布到对应版本的 Release `v<version>` 并清除其它资产，每个 Release 里**只有 release apk 与 exe**；入口始终是 `releases/latest`。仅供非商业自用与测试；自签 EXE 首次运行仍会显示「未知发布者」，属正常现象。
 
 ## 校验
 
