@@ -166,6 +166,12 @@ jobs:
         run: node scripts/patch-android-signing.mjs
       - name: 写入社区发行版本（versionName / versionCode）
         run: node scripts/patch-android-version.mjs
+      - name: 注入 Android 后台保活（前台服务 / 唤醒锁 / 常驻通知）
+        run: |
+          node scripts/patch-android-background.mjs
+          grep -q 'KeepAliveService' android/app/src/main/AndroidManifest.xml
+          find android/app/src/main/java -name 'KeepAliveService.java' -type f | grep -q .
+          grep -rq 'CM_COMMUNITY_KEEPALIVE' android/app/src/main/java/
       - name: Gradle 构建 release APK
         working-directory: android
         run: |

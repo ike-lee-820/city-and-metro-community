@@ -115,13 +115,19 @@ npx wrangler deploy                                    # 同名部署，直接�
 - **重建内核**：`scripts/build-skim-kernel.mjs`（`--check` / `--test` / 默认构建），需要 `rustc` 与 `wasm32-unknown-unknown` 目标；也可在 Actions 手动运行「重建 Rust 计算内核」，CI 会跑 Rust 单元测试、重新生成并回写两个内核文件。
 - **显示层优化**：`js/display-perf.js` 缓存 Canvas 文本测量（键含语言，语言切换 / 字体加载 / resize 时清空），并给全屏画布加 `contain` 提示缩小重排范围。**不改变任何界面结构、颜色与绘制内容**，原版画质自适应、静止降频、跳月降频逻辑照旧。
 
+## 后台运行与显示流畅度（4.0.0 起）
+
+- **Android**：CI 构建时 `scripts/patch-android-background.mjs` 向 Capacitor 工程注入 `KeepAliveService` 前台服务、`PARTIAL_WAKE_LOCK`、常驻通知、Android 13+ 通知权限与硬件加速声明。切到后台后进程保持前台优先级，WebView 不再被系统回收；配合 `js/background-runtime.js` 在页面隐藏且 rAF 被暂停时，以与原版主循环相同的 `dt=0.1s / 100ms` 驱动 `CM.game.update`，并走原版自动保存通道。rAF 仍在运行时探针让位，绝不重复推进。
+- **Windows**：`desktop/electron-main.cjs` 关闭窗口改为隐藏到系统托盘，本地资源服务与游戏进程继续运行；托盘菜单可恢复窗口或退出，单实例锁避免重复启动多个模拟进程。
+- **卡顿治理**：离线预缓存改为单文件小批（500ms 间隔）且在交互中 / 页面隐藏 / 帧耗时超预算时完全让出主线程；语言预热分片间隔加到 120ms 并只在空闲回调执行；Canvas 文本测量缓存扩至 16384 条并用 FIFO 淘汰；`js/frame-governor.js` 在持续掉帧（p95 > 32ms）时把渲染像素比逐级下调到 0.85 / 0.7（不低于 1 倍 CSS 像素），恢复后回升，5 秒冷却防抖动。**只调整调度与画布分辨率，界面结构、颜色、玩法与地图数据不变**，原版画质自适应与静止降频照旧。
+
 ## 社区发行版本（独立迭代，不沿用原版号）
 
 `community-version.json` 是唯一版本源，与原版游戏内核版本分离：
 
 | 字段 | 含义 |
 | --- | --- |
-| `version` | 社区发行号，从 `1.0.0` 起独立迭代；用于 Release tag `v<version>` 与产物文件名 |
+| `version` | 社区发行号，从 `4.0.0` 起独立迭代；用于 Release tag `v<version>` 与产物文件名 |
 | `code` | Android `versionCode`，每次版本变化 +1，保证固定签名 APK 可覆盖安装 |
 | `game` | 原版网页版内核 / 存档版本 `3.4.0`，**只读且永不改动**（存档兼容与多项测试依赖它） |
 

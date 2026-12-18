@@ -26,9 +26,11 @@
 5. **客户端与 CI**：新增 `desktop/electron-main.cjs`（本地 127.0.0.1 静态服务 + Electron 窗口）、`capacitor.config.json`、`package.json`、`.github/workflows/build-clients.yml` 与 `publish-release.yml`、`scripts/patch-android-signing.mjs`。只输出固定签名的 release APK 与 EXE：密钥与代码签名证书仅存于 GitHub Actions Secrets，仓库内不含私钥，每次构建复用同一套密钥。
 6. 入口 `index.html` 新增上述样式与脚本引用，加载器改为加载全部样式表（此前只读首个 `<link>`，导致 `css/community.css` 未生效、设置面板与云存档入口不可见）；`scripts/build.mjs` 增加把 `sw.js` 复制进 `dist` 的步骤；`scripts/verify-game.mjs` 给社区样式表也加版本哈希。
 7. **启动流畅度**：`js/offline-runtime.js` 的后台缓存改为每批 2 个、间隔 300ms、进度事件 250ms 节流；`sw.js` 不再对每个请求重复写入缓存，版本清单改网络优先；主菜单入口通过包装 `showStart` 注入，无常驻 DOM 观察器。
-8. **社区发行版本独立迭代**：新增 `community-version.json` 与 `scripts/community-version.mjs`，发行号从 `1.0.0` 起自行迭代（push 自动 patch+1，手动可指定 minor/major），不再沿用原版号 `3.4.0`；`code` 作为 Android `versionCode` 递增以支持覆盖安装。原版内核版本 `js/config.js` 的 `GAME_VERSION` 与 `game-manifest.json` 的 `version` 保持 `3.4.0` 不变，存档兼容性与相关测试不受影响。构建与发布工作流从版本产物动态生成 tag `v<version>` 与 APK/EXE 文件名，`scripts/patch-android-version.mjs` 把版本写入 Gradle；不再通过 tag push 触发构建，避免发布时递归构建。
+8. **社区发行版本独立迭代**：新增 `community-version.json` 与 `scripts/community-version.mjs`，发行号从 `4.0.0` 起自行迭代（push 自动 patch+1，手动可指定 minor/major），不再沿用原版号 `3.4.0`；`code` 作为 Android `versionCode` 递增以支持覆盖安装。原版内核版本 `js/config.js` 的 `GAME_VERSION` 与 `game-manifest.json` 的 `version` 保持 `3.4.0` 不变，存档兼容性与相关测试不受影响。构建与发布工作流从版本产物动态生成 tag `v<version>` 与 APK/EXE 文件名，`scripts/patch-android-version.mjs` 把版本写入 Gradle；不再通过 tag push 触发构建，避免发布时递归构建。
 
 9. **Rust 计算内核与显示性能**：新增 `src-sim/skim.rs` / `src-sim/skim-worker.js` / `scripts/build-skim-kernel.mjs`，把原版 `metroTree`（地铁广义成本最短路）用 Rust 重写为 WASM 内核 `js/skim-kernel.js`，与原版已有的 `src-sim/road.rs` 一起承担模拟层最重的数值计算。**逐位等价、不改任何玩法规则**：不启用快速数学、不重排求和，f32 舍入与最小堆平局顺序均按 JS 语义；`scripts/test-skim-kernel.mjs` 用 6 组随机线网逐字节比对 Rust 输出与原版 JS 函数。`js/sim.js` 只新增内核接入分支，WASM 不可用或内核异常时完整退回原版 JS 路径；交通缓存源码指纹 `js/sim-stamp.js` 相应更新。新增 `js/display-perf.js` 缓存 Canvas 文本测量并给全屏画布加 `contain` 提示，界面结构、颜色与绘制内容不变；`.github/workflows/build-rust-kernels.yml` 可在 CI 重建内核并跑 Rust 单元测试。
+
+10. **后台保活与显示性能**：`scripts/patch-android-background.mjs` 在 CI 生成的 Android 工程里注入前台服务 `KeepAliveService`、唤醒锁、常驻通知、通知权限与硬件加速声明，使切后台后进程留存、模拟继续；`desktop/electron-main.cjs` 改为关闭窗口隐藏到系统托盘、单实例锁，桌面端进程常驻。新增 `js/background-runtime.js`（隐藏且 rAF 被暂停时以原版 dt 驱动 `CM.game.update`，并由原版自动保存通道触发云同步）与 `js/frame-governor.js`（持续掉帧时分级下调渲染像素比、恢复后回升）。`js/offline-runtime.js` 缓存改为交互/隐藏/超预算时让出主线程、单文件小批；`js/i18n-fast.js` 预热片间隔 120ms；`js/display-perf.js` 文本测量缓存 16384 条 FIFO 淘汰。以上均为外围调度与显示层优化，不改界面结构、玩法规则与地图数据。
 
 ## 云存档与合规边界
 

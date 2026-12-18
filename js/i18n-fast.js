@@ -21,8 +21,11 @@
     return result;
   };
   function idle(fn) {
-    if (window.requestIdleCallback) return window.requestIdleCallback(fn, { timeout: 1500 });
-    return setTimeout(fn, 16);
+    // 片与片之间留出一帧以上，且只在空闲回调里执行，避免连续预热挤占渲染帧。
+    return setTimeout(function () {
+      if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 3000 });
+      else fn({ timeRemaining: function () { return 6; }, didTimeout: false });
+    }, 120);
   }
   function warm() {
     if (!CM.MAPS) { idle(warm); return; }

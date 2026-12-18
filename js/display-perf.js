@@ -5,7 +5,8 @@
    2) 全屏画布加 contain 提示，缩小浏览器重排 / 重绘范围，不改变任何绘制内容。 */
 (function (CM) {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
-  var LIMIT = 4096;
+  // 地名 / 标签数量大，用 FIFO 淘汰代替整体清空，避免缓存反复抖动导致测量回退到原生慢路径。
+  var LIMIT = 16384;
   var fields = ['width', 'actualBoundingBoxLeft', 'actualBoundingBoxRight', 'actualBoundingBoxAscent',
     'actualBoundingBoxDescent', 'fontBoundingBoxAscent', 'fontBoundingBoxDescent',
     'emHeightAscent', 'emHeightDescent', 'hangingBaseline', 'alphabeticBaseline', 'ideographicBaseline'];
@@ -22,7 +23,7 @@
       if (hit !== undefined) return hit;
       var m = base.call(this, value), snap = {};
       for (var i = 0; i < fields.length; i++) snap[fields[i]] = m[fields[i]];
-      if (cache.size >= LIMIT) cache.clear();
+      if (cache.size >= LIMIT) cache.delete(cache.keys().next().value);   // FIFO 淘汰最早项
       cache.set(key, snap);
       return snap;
     };

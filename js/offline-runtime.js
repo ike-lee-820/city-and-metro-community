@@ -61,15 +61,19 @@
     try {
       var cache = await caches.open(CACHE), sinceSave = 0;
       while (queue.length) {
-        var batch = queue.splice(0, 2);
+        // 交互中、页面隐藏或帧预算吃紧时完全让出主线程；恢复后再续，不丢进度。
+        var busy = (CM.R && CM.R.interacting) || document.hidden ||
+          (CM.R && CM.R.lastFrameMs > 22) || (CM.game && CM.game.pending);
+        if (busy) { await new Promise(function (r) { setTimeout(r, 500); }); continue; }
+        var batch = queue.splice(0, 1);
         await Promise.all(batch.map(async function (f) {
           try { await cache.add(f); state.done++; }
           catch (e) { state.failed++; }
         }));
         if (++sinceSave >= 8) { save(); sinceSave = 0; }
         emit();
-        // 低频小批：每批之间留 300ms，不与首屏渲染、模拟计算抢 IO 与带宽。
-        await new Promise(function (r) { setTimeout(r, 300); });
+        // 单文件小批 + 500ms 间隔；在 APK/EXE 内嵌资源时本逻辑不运行。
+        await new Promise(function (r) { setTimeout(r, 500); });
       }
       state.complete = true; save();
     } catch (e) { /* 缓存不可用时仍可按原版方式在线游玩 */ }
