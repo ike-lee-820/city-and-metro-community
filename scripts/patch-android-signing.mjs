@@ -1,6 +1,6 @@
 // 为 Capacitor 生成的 android/app/build.gradle 注入固定 release 签名配置。
-// 签名密钥只从 CI 环境变量读取（对应 GitHub Actions Secrets），不写进仓库。
-// 幂等：已注入过则直接跳过。
+// 密钥只从 CI 环境变量读取（对应 GitHub Actions Secrets），不写进仓库。
+// 幂等：已注入且完整则跳过；残留残缺块会先清理再注入。
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -28,15 +28,43 @@ const block = `
     }
 `;
 
-let source = await readFile(target, 'utf8');
-if (source.includes(MARK)) {
-  console.log('release signing already patched');
-} else {
-  const lines = source.split('\n');
+function inject(src) {
+  const lines = src.split('\n');
   const at = lines.findIndex(line => /^android\s*\{/.test(line));
   if (at < 0) throw new Error('android { block not found in ' + target);
   lines.splice(at + 1, 0, block);
-  source = lines.join('\n');
+  return lines.join('\n');
+}
+
+// 清理上次留下的残缺注入（按标记行与块体特征行删除，避免 Gradle 语法错误）
+function stripBroken(src) {
+  return src.split('\n').filter(line => !line.includes(MARK) && !/signingConfig\s+signingConfigs\.release/.test(line)).join('\n');
+}
+
+let source = await readFile(target, 'utf8');
+
+if (source.includes(MARK)) {
+  const complete = /signingConfigs\s*\{/.test(source)
+    && /signingConfig\s+signingConfigs\.release/.test(source)
+    && /storeFile\s+file\(/.test(source);
+  if (complete) {
+    console.log('release signing already patched and valid');
+  } else {
+    console.warn('签名块不完整，清理残留后重新注入');
+    source = inject(stripBroken(source));
+    await writeFile(target, source);
+    console.log('release signing repaired');
+  }
+} else {
+  source = inject(source);
   await writeFile(target, source);
   console.log('release signing injected into android/app/build.gradle');
 }
+
+// 最终校验：括号配平且关键引用存在
+const check = await readFile(target, 'utf8');
+const open = (check.match(/\{/g) || []).length;
+const close = (check.match(/\}/g) || []).length;
+if (open !== close) throw new Error(`build.gradle 括号不配平: { ${open} vs } ${close}`);
+if (!/signingConfig\s+signingConfigs\.release/.test(check)) throw new Error('注入后仍缺少 signingConfig 引用');
+console.log(`build.gradle 校验通过（括号 ${open}/${close} 配平）`);

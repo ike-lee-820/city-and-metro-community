@@ -10,27 +10,45 @@ permissions:
   contents: write
   actions: write
 
+env:
+  APK_NAME: CityAndMetro-Community-3.4.0.apk
+  EXE_NAME: CityAndMetro-Community-3.4.0.exe
+  CERT_SHA256: d9aa99a7f4e30e39
+
 jobs:
   web:
     name: 构建网页版 dist（内部中间产物）
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+          cache: 'npm'
       - name: 构建并校验游戏资源
         run: node scripts/build.mjs
+      - name: 校验 dist 完整性（入口与关键资源）
+        run: |
+          test -f dist/index.html || { echo "FATAL: dist/index.html 缺失"; exit 1; }
+          test -f dist/css/community.css || { echo "FATAL: community.css 缺失（云存档入口样式）"; exit 1; }
+          test -f dist/css/style.css || { echo "FATAL: style.css 缺失"; exit 1; }
+          N=$(find dist -type f | wc -l)
+          echo "dist 文件数: $N"
+          test "$N" -gt 100 || { echo "FATAL: dist 文件数异常，构建不完整"; exit 1; }
+          du -sh dist
       - uses: actions/upload-artifact@v4
         with:
           name: internal-web-dist
           path: dist/
           retention-days: 1
+          if-no-files-found: error
 
   apk:
     name: 构建固定签名 release APK
     needs: web
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       CM_KEYSTORE_FILE: ${{ github.workspace }}/android/app/cm-release.keystore
       CM_KEYSTORE_PASSWORD: ${{ secrets.CM_KEYSTORE_PASSWORD }}
@@ -41,6 +59,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+          cache: 'npm'
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -49,6 +68,7 @@ jobs:
         run: |
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           echo "ANDROID_HOME=$SDK"
+          ls "$SDK" 2>/dev/null || true
           if [ -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then SM="$SDK/cmdline-tools/latest/bin/sdkmanager"; else SM="sdkmanager"; fi
           yes | "$SM" --licenses >/dev/null 2>&1 || true
           "$SM" "platforms;android-34" "build-tools;34.0.0" "platform-tools" || true
@@ -56,47 +76,74 @@ jobs:
         with:
           name: internal-web-dist
           path: dist
-      - name: 安装 Capacitor 依赖
-        run: npm install --no-audit --no-fund
+      - name: 安装依赖（带重试）
+        run: |
+          for i in 1 2 3; do npm install --no-audit --no-fund && break; echo "npm install 第 $i 次失败，重试"; sleep $((i*15)); done
+          test -d node_modules/@capacitor || { echo "FATAL: Capacitor 依赖安装失败"; exit 1; }
       - name: 生成 Android 工程并同步本地资源
+        uses: nick-fields/retry@v3
+        with:
+          timeout_minutes: 15
+          max_attempts: 2
+          command: |
+            test -d android || npx cap add android
+            npx cap sync android
+      - name: 校验 Android 工程完整性
         run: |
-          npx cap add android
-          npx cap sync android
+          test -f android/gradlew || { echo "FATAL: gradlew 缺失，cap add 未成功"; exit 1; }
+          test -f android/app/build.gradle || { echo "FATAL: app/build.gradle 缺失"; exit 1; }
       - name: 还原固定 release 密钥（仓库内不含私钥）
-        env:
-          CM_ANDROID_KEYSTORE_BASE64: ${{ secrets.CM_ANDROID_KEYSTORE_BASE64 }}
         run: |
+          set -e
+          test -n "$CM_ANDROID_KEYSTORE_BASE64" || { echo "FATAL: secret CM_ANDROID_KEYSTORE_BASE64 未配置"; exit 1; }
           echo "$CM_ANDROID_KEYSTORE_BASE64" | base64 -d > "$CM_KEYSTORE_FILE"
-          test -s "$CM_KEYSTORE_FILE"
+          test -s "$CM_KEYSTORE_FILE" || { echo "FATAL: 密钥文件为空"; exit 1; }
           keytool -list -keystore "$CM_KEYSTORE_FILE" -storepass "$CM_KEYSTORE_PASSWORD" -alias "$CM_KEY_ALIAS" >/dev/null
           echo "fixed release keystore restored"
+          keytool -list -v -keystore "$CM_KEYSTORE_FILE" -storepass "$CM_KEYSTORE_PASSWORD" -alias "$CM_KEY_ALIAS" | grep -i 'SHA256' | head -2
+        env:
+          CM_ANDROID_KEYSTORE_BASE64: ${{ secrets.CM_ANDROID_KEYSTORE_BASE64 }}
       - name: 注入 signingConfigs.release
         run: node scripts/patch-android-signing.mjs
       - name: Gradle 构建 release APK
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
-      - name: 校验 APK 证书指纹
         run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace --info 2>&1 | tail -60
+      - name: 校验 APK 证书指纹与产物
+        run: |
+          set -e
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           APKSIGNER=$(find "$SDK/build-tools" -name apksigner -type f | sort | tail -1)
-          "$APKSIGNER" verify --print-certs android/app/build/outputs/apk/release/*.apk | tee apk-cert.txt
-          tr -d ':' < apk-cert.txt | grep -qi 'd9aa99a7f4e30e39'
-      - name: 规范化 release 产物名
-        run: cp android/app/build/outputs/apk/release/app-release.apk CityAndMetro-Community-3.4.0.apk
+          SRC=$(find android/app/build/outputs/apk/release -name '*.apk' -type f | head -1)
+          test -n "$SRC" || { echo "FATAL: 未找到构建出的 APK"; exit 1; }
+          echo "构建产物: $SRC ($(stat -c%s "$SRC") bytes)"
+          "$APKSIGNER" verify --print-certs "$SRC" | tee apk-cert.txt
+          tr -d ':' < apk-cert.txt | grep -qi "$CERT_SHA256" || { echo "FATAL: 签名指纹不匹配，不是固定签名"; exit 1; }
+          cp "$SRC" "$APK_NAME"
+          test -s "$APK_NAME"
+          echo "OK: $APK_NAME $(stat -c%s "$APK_NAME") bytes"
       - uses: actions/upload-artifact@v4
         with:
           name: city-and-metro-release-apk
-          path: CityAndMetro-Community-3.4.0.apk
+          path: ${{ env.APK_NAME }}
           if-no-files-found: error
           retention-days: 30
       - name: 清除工作区内的密钥副本
         if: always()
         run: rm -f "$CM_KEYSTORE_FILE" apk-cert.txt
+      - name: 失败诊断
+        if: failure()
+        run: |
+          echo "=== gradle 日志 ==="
+          find android -name '*.log' -newermt '-30 min' 2>/dev/null | head -5 | while read f; do echo "--- $f"; tail -40 "$f"; done
+          echo "=== 磁盘 ==="; df -h . | tail -2
 
   exe:
     name: 构建固定签名 release EXE
     needs: web
     runs-on: windows-latest
+    timeout-minutes: 45
     env:
       CSC_LINK: ${{ secrets.CM_WIN_CSC_LINK }}
       CSC_KEY_PASSWORD: ${{ secrets.CM_WIN_CSC_PASSWORD }}
@@ -105,30 +152,84 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+          cache: 'npm'
       - uses: actions/download-artifact@v4
         with:
           name: internal-web-dist
           path: dist
-      - name: 安装 Electron 依赖
-        run: npm install --no-audit --no-fund
+      - name: 安装依赖（带重试）
+        shell: pwsh
+        run: |
+          for ($i=1; $i -le 3; $i++) { npm install --no-audit --no-fund; if ($LASTEXITCODE -eq 0) { break }; Write-Host "npm install 第 $i 次失败，重试"; Start-Sleep (15*$i) }
+          if (-not (Test-Path 'node_modules/electron')) { throw 'Electron 依赖安装失败' }
       - name: electron-builder 打包并签名便携版
-        run: npx electron-builder --win portable --x64
+        shell: pwsh
+        run: |
+          npx electron-builder --win portable --x64
+          if (-not (Test-Path 'dist-electron')) { throw 'dist-electron 未生成' }
+          Get-ChildItem dist-electron -Filter *.exe | Select-Object Name, Length
+      - name: 校验 EXE 签名（若配置了证书）
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem dist-electron -Filter *.exe | Select-Object -First 1
+          if (-not $exe) { throw '未找到 EXE 产物' }
+          $sig = Get-AuthenticodeSignature $exe.FullName
+          Write-Host "Authenticode 状态: $($sig.Status)"
+          if ($sig.Status -eq 'Valid') { Write-Host "签名者: $($sig.SignerCertificate.Subject)" }
+          elseif ($env:CSC_LINK) { Write-Warning "证书已配置但签名无效：$($sig.Status)（不阻断，便携版仍可用）" }
+          else { Write-Host '未配置代码签名证书，跳过（自签/未签名构建）' }
       - uses: actions/upload-artifact@v4
         with:
           name: city-and-metro-release-exe
           path: dist-electron/*.exe
           if-no-files-found: error
           retention-days: 30
+      - name: 失败诊断
+        if: failure()
+        shell: pwsh
+        run: |
+          Write-Host '=== dist-electron ==='; Get-ChildItem dist-electron -ErrorAction SilentlyContinue | Select-Object Name,Length
+          Write-Host '=== 磁盘 ==='; Get-PSDrive C | Select-Object Used,Free
 
   cleanup:
     name: 清理内部中间产物
     needs: [web, apk, exe]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: 删除 internal-web-dist
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ID=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '.artifacts[] | select(.name=="internal-web-dist") | .id' | head -1)
-          if [ -n "$ID" ]; then gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$ID"; fi
+          if [ -n "$ID" ]; then gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$ID"; echo "已删除中间产物 $ID"; fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: 构建失败时开 issue 提醒
+        if: needs.web.result == 'failure' || needs.apk.result == 'failure' || needs.exe.result == 'failure'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.login ? '' : ''}${context.repo.repo}/actions/runs/${context.runId}`;
+            const bad = [['web',context.needs?.web?.result],['apk',context.needs?.apk?.result],['exe',context.needs?.exe?.result]].filter(x=>x[1]==='failure').map(x=>x[0]);
+            await github.rest.issues.create({ owner: context.repo.owner, repo: context.repo.repo, title: `构建失败：${bad.join('/')}（run ${context.runId}）`, body: `失败环节：${bad.join('、')}\n\n[查看日志](${run})\n\n此 issue 由工作流自动创建。` });
+
+  notify:
+    name: 构建结果汇总
+    needs: [web, apk, exe]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 输出结果表
+        run: |
+          echo "## 构建结果" >> "$GITHUB_STEP_SUMMARY"
+          echo "| 环节 | 结果 |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| --- | --- |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| web | ${{ needs.web.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| apk | ${{ needs.apk.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| exe | ${{ needs.exe.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ needs.apk.result }}" = "success" ] && [ "${{ needs.exe.result }}" = "success" ]; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"; echo "产物仅 release APK + EXE，发布工作流将自动更新 Release。" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "" >> "$GITHUB_STEP_SUMMARY"; echo "> 有环节失败，Release 不会被覆盖，旧版仍可下载。" >> "$GITHUB_STEP_SUMMARY"
+          fi
