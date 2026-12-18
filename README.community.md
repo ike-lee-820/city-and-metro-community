@@ -66,6 +66,19 @@ npx wrangler deploy                                    # 按 routes 绑定自定
 - 配额：单存档 8 MB、每账号 50 个存档、每账号 100 MB（可在 `cloudflare/worker/src/index.js` 调整）。
 - 服务由使用者自行部署，本仓库不托管、不运营在线服务。
 
+### 出现「服务不可达或被跨域策略拦截」时
+
+浏览器在跨域请求拿不到带 CORS 头的响应时统一报 `Failed to fetch`，看不出 HTTP 状态，按下面顺序自查：
+
+| 检查 | 期望 | 不符时 |
+| --- | --- | --- |
+| 浏览器打开 `https://metro.iobit.de5.net/api/health` | `{"ok":true,"service":"city-and-metro-cloud-save","d1":true}` | 403 `policy_default_denied`/Access 拦截 → 给该 hostname 加 bypass；522/521 → Worker 未部署或自定义域没绑上 |
+| `curl -i https://metro.iobit.de5.net/api/health` 响应头 | 含 `access-control-allow-origin: *` | 缺失说明响应来自边缘策略而非 Worker，浏览器必然 `Failed to fetch` |
+| `npx wrangler deploy` | 成功且绑定 `metro.iobit.de5.net` | zone 不在账号下或 hostname 已有 CNAME 会导致绑定失败，需先在控制台处理 |
+| `npx wrangler d1 execute city-and-metro-saves --remote --file=./schema.sql` | 建表成功 | 未建表会报 SQL 错误（有 CORS 头，不会显示 `Failed to fetch`） |
+
+Worker 正常时即便 401/500 也会显示具体错误文案；只有 `Failed to fetch` 属于网络/CORS/边缘策略层，与游戏存档逻辑无关，本地存档始终可用。
+
 ## GitHub Actions 构建固定签名 release 产物
 
 推送 `main`、打 `v*` 标签或手动运行 workflow 触发 `.github/workflows/build-clients.yml`，**只输出两个 release 产物**：

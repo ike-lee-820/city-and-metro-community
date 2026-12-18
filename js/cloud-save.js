@@ -43,8 +43,16 @@
       if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
       return data;
     } catch (e) {
-      runtime.lastError = String(e && e.message || e);
-      throw e;
+      var raw = String(e && e.message || e), msg = raw;
+      if (/Failed to fetch|NetworkError|Load failed/i.test(raw)) {
+        // 浏览器在「无 CORS 头的错误响应 / DNS / TLS / 防火墙拦截」时统一抛 TypeError，
+        // 看不出 HTTP 状态；给玩家一条可直接照做的排查提示。
+        msg = '云存档服务不可达或被跨域策略拦截：请确认 Worker 已部署、自定义域已生效、无 Cloudflare Access/防火墙拦截，并在浏览器打开 ' + ENDPOINT + '/api/health 验证（应返回 {"ok":true}）';
+      } else if (/abort|timeout/i.test(raw)) {
+        msg = '云存档服务连接超时（20 秒），请检查网络或稍后重试';
+      }
+      runtime.lastError = msg;
+      throw new Error(msg);
     } finally { if (timer) clearTimeout(timer); }
   }
   function slotMeta(info, text) {
