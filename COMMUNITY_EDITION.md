@@ -34,6 +34,8 @@
 
 11. **Material Design 界面重写（仅表现层）**：新增 `css/material.css`（最后加载）与 `scripts/test-material-ui.mjs`，用 MD3 颜色角色、状态层、形状、高度、排版与动效覆盖原版变量与组件类，手机用底部导航栏 / 48dp 触控目标 / 安全区 / 底部抽屉，电脑用侧边导航轨与悬停反馈，平板居中；`css/style.css` 与 `css/community.css` 原文不动，**所有 DOM 节点、控件、事件、页面与快捷键保留，玩法与地图数据零改动**。新增 `js/material-ui.js` 把此前会遮挡其它界面的悬浮「云存档 · 设置」按钮改为 MD3 导航项插入 `#toolbar`（手机）或 `#dock`（电脑/平板），身份角标收进面板标题栏与主菜单（`js/cloud-entry.js` 注入），不再有悬浮覆盖层。全面禁用 emoji：源码级扫描禁止 U+1F000–1FAFF、U+2600–27BF、U+FE0F，原有表情与装饰符号改为印刷符号或内联 SVG。性能上移除全部 `backdrop-filter` 毛玻璃改用实色 surface，实测帧间隔 p95 由约 50ms 降至 16.8ms、长任务由 18 个降至 10 个。构建时以真实 Chromium 校验两档界面的玩法入口齐全、无 emoji 与零遮挡。
 
+12. **手机 + 电脑两套彻底独立的布局拓扑**：新增 `css/layout-redesign.css`（最后加载）与 `js/layout-redesign.js`，不再只是给同一套布局改尺寸，而是按设备把全部 HUD 容器重新编排：手机为「两行 top app bar + 横向图层 chip 条 + 全宽底部导航栏 + MD3 bottom sheet（图例 / 详情 / 社区面板）」，电脑为「全宽 top app bar + 左侧 navigation rail + 永久抽屉 + 右侧 side panel / modal drawer + 居中浮动工具栏」，平板为电脑骨架收窄版。所有位置、尺寸、形状、层级、滚动行为集中到 CSS 变量，切档位时浏览器一次重排；编排脚本只输出 `data-layout`、在档位变化时请原版 UI 重测一次工具栏高亮并复位 chip 条滚动，无常驻观察器、无逐帧回调。**DOM 节点、控件、事件、页面、快捷键、玩法与地图数据一个不改**。`scripts/test-redesign.mjs` 在真实 Chromium 的游戏 HUD 显示状态下用 `elementFromPoint` 做逐控件真实命中检测、可见顶层容器两两重叠面积检查，并断言两档拓扑差异、24 个核心模块、21 张地图、5 个建设工具、9 个 UI 入口函数以及云存档 / 图层 / 绘线 / 任务页面的实际点击可用；实测手机 26 个、电脑 30 个可交互控件，遮挡 0、容器重叠 0。`scripts/test-material-ui.mjs` 改为纯源码级 emoji 与入口校验，CI 不重复启动浏览器。
+
 ## 云存档与合规边界
 
 云存档服务由使用者自行部署到自己的 Cloudflare 账号，服务域名强制绑定 `metro.iobit.de5.net`（不可更换），`binding` 为 `DB`、`database_id` 为 `f68972da-ced7-4e48-b3b9-dee138a96ced`；本仓库不提供、不托管、不运营任何在线服务，也不收集玩家数据。请以非商业、无广告、无赞助的方式使用；若对外发布，须保留本声明与上述署名。

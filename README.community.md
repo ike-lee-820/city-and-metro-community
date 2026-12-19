@@ -115,6 +115,23 @@ npx wrangler deploy                                    # 同名部署，直接�
 - **重建内核**：`scripts/build-skim-kernel.mjs`（`--check` / `--test` / 默认构建），需要 `rustc` 与 `wasm32-unknown-unknown` 目标；也可在 Actions 手动运行「重建 Rust 计算内核」，CI 会跑 Rust 单元测试、重新生成并回写两个内核文件。
 - **显示层优化**：`js/display-perf.js` 缓存 Canvas 文本测量（键含语言，语言切换 / 字体加载 / resize 时清空），并给全屏画布加 `contain` 提示缩小重排范围。**不改变任何界面结构、颜色与绘制内容**，原版画质自适应、静止降频、跳月降频逻辑照旧。
 
+## 手机 + 电脑：两套彻底独立的布局拓扑
+
+上一轮只是把 MD3 设计系统覆盖到原版布局上；本轮**按设备把整套界面重新编排成两套不同的骨架**，由最后加载的 `css/layout-redesign.css` 与 `js/layout-redesign.js` 负责。DOM 节点、控件、事件、页面、快捷键仍然全部保留，性能开销只有切档位时的一次 CSS 变量重排（无观察器、无逐帧 JS）。
+
+| | 手机 `bottom-nav` | 电脑 `nav-rail` |
+| --- | --- | --- |
+| 顶栏 | 两行 app bar：操作行 + 横向滚动指标行 | 单行全宽 app bar |
+| 图层导航 | 横向 chip 条（`flex-direction: row`） | 左侧 navigation rail（`column`） |
+| 图例 / 详情 / 设置 | MD3 bottom sheet（28px 顶部圆角） | 左侧 permanent drawer / 右侧 side panel / 右侧 modal drawer |
+| 主操作 | 全宽底部导航栏（含云存档导航项） | 底部居中浮动 toolbar |
+| 触控 / 输入 | 48dp 目标、安全区、无悬停依赖 | 悬停状态层、更高信息密度 |
+
+- 平板沿用电脑骨架但收窄栏宽，为第三档，不影响手机与电脑各自独立适配。
+- `js/layout-redesign.js` 输出 `data-layout`、在档位变化时请原版 UI 重测一次工具栏高亮并复位 chip 条滚动，不做常驻 DOM 观察。
+- **校验**：`scripts/test-redesign.mjs` 在真实 Chromium 里等开局简报关闭、HUD 完全显示后，用 `elementFromPoint` 逐个控件做**真实命中检测**、检查可见顶层容器两两重叠面积，并断言两档拓扑差异（导航方向、工具栏宽度、面板形态与圆角）、24 个核心模块、21 张地图、5 个建设工具、9 个 UI 入口函数，以及云存档面板 / 图层面板 / 绘线工具 / 任务页面的实际点击可用。实测手机 26 个、电脑 30 个可交互控件，遮挡 0、容器重叠 0。`scripts/test-material-ui.mjs` 只做源码级 emoji 与入口校验，CI 不重复启动浏览器。
+- 实测 390×844 Chromium 8 秒采样：帧间隔 p95 16.8ms、长任务 11 个（与原版启动期模块解析有关，社区层无额外负担）。
+
 ## Material Design 界面重写（表现层）
 
 **遮挡已消除**：旧的「云存档 · 设置」是固定悬浮按钮，实测压住手机右下面板控件、电脑左下缩放控件与顶栏。现在同一个按钮由 `js/material-ui.js` 变成 MD3 导航项插入游戏自身容器：手机进 `#toolbar`（底部导航栏）、电脑/平板进 `#dock`（导航轨）；身份角标收进面板标题栏与主菜单内部，不再有悬浮覆盖层。主菜单的「云存档」按钮保留。

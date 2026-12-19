@@ -286,48 +286,8 @@ input:focus, select:focus, .cm-input:focus, .msel-q:focus {
   .hud, .btn, .cm-btn, .iconbtn, .tbtn, .dockbtn, .cm-fab { transition-duration: 1ms !important; }
 }
 
-/* ---------- 电脑：MD3 navigation rail + 高信息密度 ---------- */
-:root[data-device="desktop"] #dock {
-  width: 64px; padding: 8px; gap: 4px;
-  border-radius: var(--md-shape-lg); background: var(--md-container-low); box-shadow: var(--md-elev-2);
-}
-:root[data-device="desktop"] .dockbtn { border-radius: var(--md-shape-md); min-height: 48px; }
-:root[data-device="desktop"] #toolbar { border-radius: var(--md-shape-full); box-shadow: var(--md-elev-2); }
-:root[data-device="desktop"] .tbtn { border-radius: var(--md-shape-full); }
-:root[data-device="desktop"] #rightPanel { border-radius: var(--md-shape-lg); }
-:root[data-device="desktop"] .cm-panel {
-  top: 72px; right: 12px; max-height: calc(100dvh / var(--uiz, 1) - 88px);
-  border-radius: var(--md-shape-lg);
-}
-:root[data-device="desktop"] .start-btn { min-height: 48px; border-radius: var(--md-shape-full); }
-
-/* ---------- 手机：MD3 bottom navigation + 48dp 触控目标 + 安全区 ---------- */
-:root[data-device="phone"] #toolbar {
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  border-radius: var(--md-shape-full); padding: 5px; gap: 2px; box-shadow: var(--md-elev-3);
-  background: var(--md-container-low);
-}
-:root[data-device="phone"] .tbtn { border-radius: var(--md-shape-full); min-height: 48px; }
-:root[data-device="phone"] #dock { border-radius: var(--md-shape-lg); background: var(--md-container-low); }
-:root[data-device="phone"] .iconbtn, :root[data-device="phone"] .btn.sm { min-height: 44px; }
-:root[data-device="phone"] .btn, :root[data-device="phone"] .cm-btn { min-height: 44px; }
-:root[data-device="phone"] #rightPanel {
-  left: 8px; right: 8px; width: auto;
-  bottom: calc(76px + env(safe-area-inset-bottom, 0px)); top: auto;
-  max-height: calc(56dvh / var(--uiz, 1)); border-radius: var(--md-shape-xl) var(--md-shape-xl) var(--md-shape-md) var(--md-shape-md);
-}
-:root[data-device="phone"] .cm-panel {
-  left: 8px; right: 8px; width: auto; top: auto;
-  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
-  max-height: calc(66dvh / var(--uiz, 1));
-  border-radius: var(--md-shape-xl) var(--md-shape-xl) var(--md-shape-md) var(--md-shape-md);
-}
-:root[data-device="phone"] #hudTop .cluster { box-shadow: var(--md-elev-1); }
-:root[data-input="touch"] .btn:hover, :root[data-input="touch"] .cm-btn:hover { background: var(--md-container-lowest); box-shadow: var(--md-elev-0); }
-
-/* ---------- 平板：介于两者之间 ---------- */
-:root[data-device="tablet"] #dock { border-radius: var(--md-shape-lg); background: var(--md-container-low); }
-:root[data-device="tablet"] .cm-panel { border-radius: var(--md-shape-lg); }
+/* 布局拓扑（手机 / 电脑两套独立骨架）由最后加载的 css/layout-redesign.css 负责；
+   本表只定义 MD3 组件外观与令牌，不重复定义定位，避免两套规则互相覆盖。 */
 
 /* ---------- 集成式社区入口（不再是悬浮遮挡层）---------- */
 .cm-fab {

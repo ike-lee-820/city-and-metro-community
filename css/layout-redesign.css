@@ -1,0 +1,408 @@
+/* 社区修改版 · 界面布局彻底重排（最后加载）
+   目标：手机与电脑各用一套完整、彼此独立的 Material Design 3 布局拓扑，不是同一套布局改几个尺寸。
+   DOM 结构、控件、事件、页面、快捷键全部保留（玩法零改动），只重新编排每个容器的位置、
+   尺寸、形状、层级与滚动行为；所有数值集中到 CSS 变量，切档位时浏览器一次重排，无观察器、无逐帧 JS。
+
+   电脑 = Top app bar + Navigation rail + Permanent drawer + Side panel + Floating toolbar
+   手机 = Compact top app bar + Horizontal chip bar + Bottom sheets + Bottom navigation
+   平板沿用电脑的骨架但收窄栏宽（第三档，不影响手机/电脑各自独立适配）。 */
+
+:root {
+  --lay-gap: 12px;
+  --lay-bar-h: 60px;
+  --lay-rail-w: 72px;
+  --lay-drawer-w: 272px;
+  --lay-side-w: 368px;
+  --lay-nav-h: 64px;
+  --lay-sheet-radius: 28px;
+  --lay-elev: var(--md-elev-2);
+}
+
+/* ============================================================
+   电脑：四区布局（顶栏 / 左导航轨 / 永久抽屉 / 右侧面板）
+   ============================================================ */
+:root[data-device="desktop"] {
+  --lay-top-top: 10px;
+  --lay-top-left: 12px;
+  --lay-top-right: 12px;
+  --lay-rail-top: 82px;
+  --lay-rail-left: 12px;
+  --lay-rail-bottom: 18px;
+  --lay-drawer-top: 82px;
+  --lay-drawer-left: 96px;
+  --lay-side-top: 82px;
+  --lay-side-right: 12px;
+  --lay-side-bottom: 18px;
+  --lay-toolbar-bottom: 18px;
+  --lay-nav-width: auto;
+  --lay-feed-top: 82px;
+  --lay-news-bottom: 18px;
+  --lay-news-right: 396px;
+}
+
+/* ============================================================
+   手机：上下分区（紧凑顶栏 / 横向 chip 条 / 底部导航 / 底部抽屉）
+   ============================================================ */
+:root[data-device="phone"] {
+  --lay-gap: 8px;
+  --lay-bar-h: 52px;
+  --lay-top-h: 132px;   /* 手机顶栏两行：操作行 + 可横向滚动的指标行 */
+  --lay-nav-h: 62px;
+  --lay-top-top: calc(6px + env(safe-area-inset-top, 0px));
+  --lay-top-left: 8px;
+  --lay-top-right: 8px;
+  --lay-rail-top: calc(var(--lay-top-h) + 12px + env(safe-area-inset-top, 0px));
+  --lay-rail-left: 8px;
+  --lay-rail-right: 8px;
+  --lay-rail-bottom: auto;
+  --lay-side-top: auto;
+  --lay-side-right: 8px;
+  --lay-side-left: 8px;
+  --lay-side-bottom: calc(var(--lay-nav-h) + 18px + env(safe-area-inset-bottom, 0px));
+  --lay-toolbar-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  --lay-nav-width: calc(100vw - 16px);
+  --lay-feed-top: calc(var(--lay-top-h) + 64px + env(safe-area-inset-top, 0px));
+  --lay-news-bottom: calc(var(--lay-nav-h) + 18px + env(safe-area-inset-bottom, 0px));
+  --lay-news-right: 8px;
+}
+
+/* 平板：电脑骨架、收窄栏宽 */
+:root[data-device="tablet"] {
+  --lay-rail-w: 68px;
+  --lay-drawer-w: 260px;
+  --lay-side-w: min(400px, 42vw);
+  --lay-top-top: 10px;
+  --lay-top-left: 12px;
+  --lay-top-right: 12px;
+  --lay-rail-top: 82px;
+  --lay-rail-left: 12px;
+  --lay-rail-bottom: 18px;
+  --lay-drawer-top: 82px;
+  --lay-drawer-left: 92px;
+  --lay-side-top: 82px;
+  --lay-side-right: 12px;
+  --lay-side-bottom: 18px;
+  --lay-toolbar-bottom: 18px;
+  --lay-nav-width: auto;
+  --lay-feed-top: 82px;
+  --lay-news-bottom: 18px;
+  --lay-news-right: 12px;
+}
+
+/* ---------- 通用：容器成为独立布局槽位（保留 fixed，兼容原版 transform 隐藏动画） ---------- */
+#hudTop, #dock, #legendCard, #rightPanel, #toolbar, #buildStack, #feed, #newsHost, #layerPanel {
+  contain: layout paint;
+}
+#hudTop > *, #dock > *, #legendCard > *, #rightPanel > *, #toolbar > * { contain: style; }
+
+/* ---------- Top app bar ---------- */
+#hudTop {
+  position: fixed;
+  top: var(--lay-top-top) !important;
+  left: var(--lay-top-left) !important;
+  right: var(--lay-top-right) !important;
+  z-index: 10;
+  align-items: center;
+  min-height: var(--lay-bar-h);
+}
+#hudTop .cluster {
+  background: var(--md-container-lowest);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-full);
+  box-shadow: var(--md-elev-1);
+}
+
+/* ---------- 电脑 / 平板：Navigation rail ---------- */
+:root[data-device="desktop"] #dock,
+:root[data-device="tablet"] #dock {
+  position: fixed;
+  top: var(--lay-rail-top) !important;
+  left: var(--lay-rail-left) !important;
+  bottom: var(--lay-rail-bottom) !important;
+  right: auto !important;
+  width: var(--lay-rail-w) !important;
+  max-height: none !important;
+  padding: 8px !important;
+  gap: 6px !important;
+  flex-direction: column;
+  overflow-y: auto;
+  border-radius: var(--md-shape-lg);
+  background: var(--md-container-low);
+  border: 1px solid var(--md-outline-variant);
+  box-shadow: var(--md-elev-2);
+}
+:root[data-device="desktop"] .dockbtn,
+:root[data-device="tablet"] .dockbtn { border-radius: var(--md-shape-md); min-height: 48px; }
+:root[data-device="desktop"] #dock .dock-sep,
+:root[data-device="tablet"] #dock .dock-sep { width: 60%; }
+
+/* ---------- 电脑 / 平板：Permanent navigation drawer（图例卡） ---------- */
+:root[data-device="desktop"] #legendCard,
+:root[data-device="tablet"] #legendCard {
+  position: fixed;
+  top: var(--lay-drawer-top) !important;
+  left: var(--lay-drawer-left) !important;
+  right: auto !important;
+  width: var(--lay-drawer-w) !important;
+  max-height: calc(100dvh - var(--lay-drawer-top) - 24px) !important;
+  transform-origin: left top;
+  border-radius: var(--md-shape-lg);
+  background: var(--md-container-low);
+  box-shadow: var(--md-elev-2);
+}
+:root[data-device="desktop"] #legendCard.hidden,
+:root[data-device="tablet"] #legendCard.hidden { transform: translateX(-18px) scale(.97); }
+
+/* ---------- 电脑 / 平板：右侧 side panel ---------- */
+:root[data-device="desktop"] #rightPanel,
+:root[data-device="tablet"] #rightPanel {
+  position: fixed;
+  top: var(--lay-side-top) !important;
+  right: var(--lay-side-right) !important;
+  bottom: var(--lay-side-bottom) !important;
+  left: auto !important;
+  width: var(--lay-side-w) !important;
+  max-height: none !important;
+  border-radius: var(--md-shape-lg);
+}
+:root[data-device="desktop"] #rightPanel.closed,
+:root[data-device="tablet"] #rightPanel.closed { transform: translateX(calc(100% + 24px)); }
+
+/* ---------- 电脑 / 平板：浮动工具栏（MD3 floating toolbar） ---------- */
+:root[data-device="desktop"] #toolbar,
+:root[data-device="tablet"] #toolbar {
+  position: fixed;
+  bottom: var(--lay-toolbar-bottom) !important;
+  left: calc(50% + (var(--lay-drawer-w) - var(--lay-side-w)) / 2);
+  transform: translateX(-50%);
+  border-radius: var(--md-shape-full);
+  background: var(--md-container-low);
+  box-shadow: var(--md-elev-3);
+  padding: 5px;
+}
+:root[data-device="desktop"] #toolbar.hidden,
+:root[data-device="tablet"] #toolbar.hidden { transform: translateX(-50%) translateY(16px); }
+:root[data-device="desktop"] .tbtn,
+:root[data-device="tablet"] .tbtn { border-radius: var(--md-shape-full); }
+
+/* ---------- 电脑 / 平板：社区设置 = 右侧 modal drawer ---------- */
+:root[data-device="desktop"] .cm-panel,
+:root[data-device="tablet"] .cm-panel {
+  top: var(--lay-side-top) !important;
+  right: var(--lay-side-right) !important;
+  bottom: var(--lay-side-bottom) !important;
+  left: auto !important;
+  width: min(480px, 42vw) !important;
+  max-height: none !important;
+  border-radius: var(--md-shape-lg);
+  z-index: 61;
+}
+
+/* ---------- 电脑 / 平板：消息流 / 报纸 / 满意度 / 地铁芯 让位 ---------- */
+:root[data-device="desktop"] #feed,
+:root[data-device="tablet"] #feed {
+  top: var(--lay-feed-top) !important;
+  max-width: min(520px, calc(100vw - var(--lay-drawer-w) - var(--lay-side-w) - 180px));
+  min-width: 260px;
+}
+:root[data-device="desktop"] #newsHost,
+:root[data-device="tablet"] #newsHost {
+  right: var(--lay-news-right) !important;
+  bottom: var(--lay-news-bottom) !important;
+}
+:root[data-device="desktop"] .sat-dock,
+:root[data-device="tablet"] .sat-dock {
+  right: calc(var(--lay-news-right) - 12px);
+  bottom: calc(var(--lay-news-bottom) + 54px);
+}
+
+/* ============================================================
+   手机：完全另一套拓扑
+   ============================================================ */
+
+/* 紧凑顶栏：两行信息，横向可滚动，不占满屏宽 */
+/* 手机顶栏彻底重排为两行 MD3 app bar：第一行城市/时间/操作，第二行横向滚动指标 */
+:root[data-device="phone"] #hudTop {
+  min-height: var(--lay-top-h);
+  height: var(--lay-top-h);
+  gap: 6px;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 46px 46px;
+  align-items: center;
+  overflow: hidden;
+}
+:root[data-device="phone"] #hudTop .spacer { display: none; }
+:root[data-device="phone"] #hudTop .citybar { grid-column: 1; grid-row: 1; min-width: 0; }
+:root[data-device="phone"] #hudTop .actions { grid-column: 2; grid-row: 1; }
+:root[data-device="phone"] #hudTop .metrics { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
+:root[data-device="phone"] #hudTop .cluster { padding: 3px 5px; border-radius: var(--md-shape-full); }
+:root[data-device="phone"] #hudTop .cluster.metrics,
+:root[data-device="phone"] #hudTop .cluster.citybar { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+:root[data-device="phone"] #hudTop .cluster > * { flex: none; }
+
+/* 导航轨 → 横向图层 chip 条（这是手机与电脑布局的本质差异） */
+:root[data-device="phone"] #dock {
+  position: fixed;
+  top: var(--lay-rail-top) !important;
+  left: var(--lay-rail-left) !important;
+  right: var(--lay-rail-right) !important;
+  bottom: auto !important;
+  width: auto !important;
+  max-height: none !important;
+  height: 44px;
+  padding: 4px 6px !important;
+  gap: 4px !important;
+  flex-direction: row !important;
+  align-items: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  border-radius: var(--md-shape-full);
+  background: var(--md-container-low);
+  border: 1px solid var(--md-outline-variant);
+  box-shadow: var(--md-elev-1);
+}
+:root[data-device="phone"] #dock > * { flex: none; }
+:root[data-device="phone"] #dock .dock-sep { width: 1px; height: 22px; }
+:root[data-device="phone"] #dock .dockbtn { min-height: 34px; border-radius: var(--md-shape-full); }
+:root[data-device="phone"] #dock #zoomCtl {
+  flex-direction: row; gap: 1px; padding: 0; border: 0; background: transparent; box-shadow: none;
+}
+:root[data-device="phone"] #dock #zoomCtl button { width: 32px; height: 32px; border-radius: var(--md-shape-full); }
+:root[data-device="phone"] #dock.hidden { transform: translateY(-14px); }
+
+/* 底部导航栏：全宽、含云存档导航项、安全区 */
+:root[data-device="phone"] #toolbar {
+  position: fixed;
+  bottom: var(--lay-toolbar-bottom) !important;
+  left: 8px !important;
+  right: 8px !important;
+  width: var(--lay-nav-width) !important;
+  transform: none;
+  min-height: var(--lay-nav-h);
+  padding: 5px 4px;
+  gap: 2px;
+  border-radius: var(--md-shape-full);
+  background: var(--md-container-low);
+  border: 1px solid var(--md-outline-variant);
+  box-shadow: var(--md-elev-3);
+  justify-content: space-around;
+}
+:root[data-device="phone"] #toolbar.hidden { transform: translateY(16px); }
+:root[data-device="phone"] #toolbar .tbtn { flex: 1 1 0; min-width: 0; min-height: 48px; border-radius: var(--md-shape-full); }
+:root[data-device="phone"] #toolbar .cm-fab { flex: 1 1 0; width: 100% !important; height: 48px !important; }
+:root[data-device="phone"] #toolbar .tb-short { display: none; }
+
+/* 底部抽屉：图例 / 详情 / 社区面板统一为 MD3 bottom sheet */
+:root[data-device="phone"] #legendCard,
+:root[data-device="phone"] #rightPanel,
+:root[data-device="phone"] .cm-panel {
+  position: fixed;
+  left: var(--lay-side-left) !important;
+  right: var(--lay-side-right) !important;
+  top: auto !important;
+  bottom: var(--lay-side-bottom) !important;
+  width: auto !important;
+  max-height: calc(56dvh / var(--uiz, 1)) !important;
+  border-radius: var(--lay-sheet-radius) var(--lay-sheet-radius) var(--md-shape-md) var(--md-shape-md) !important;
+  background: var(--md-container-low);
+  box-shadow: var(--md-elev-3);
+  z-index: 22;
+}
+:root[data-device="phone"] #legendCard.hidden { transform: translateY(20px) scale(.98); }
+:root[data-device="phone"] #rightPanel.closed { transform: translateY(calc(100% + 24px)); }
+:root[data-device="phone"] .cm-panel { z-index: 61; max-height: calc(68dvh / var(--uiz, 1)) !important; }
+:root[data-device="phone"] .cm-panel[hidden] { display: none; }
+:root[data-device="phone"] #rightPanel .p-body,
+:root[data-device="phone"] #legendCard .lc-body,
+:root[data-device="phone"] .cm-panel .cm-body { overscroll-behavior: contain; }
+
+/* 草案栏 / 工具选项：贴在底部导航之上 */
+:root[data-device="phone"] #buildStack {
+  position: fixed;
+  bottom: calc(var(--lay-nav-h) + 16px + env(safe-area-inset-bottom, 0px)) !important;
+  left: 8px !important;
+  right: 8px !important;
+  width: auto !important;
+  transform: none;
+  align-items: center;
+  flex-direction: column;
+  gap: 6px;
+}
+:root[data-device="phone"] #buildStack.hidden { transform: translateY(12px); }
+:root[data-device="phone"] #draftbar,
+:root[data-device="phone"] #toolopts {
+  max-width: 100%; border-radius: var(--md-shape-lg);
+  background: var(--md-container-lowest); box-shadow: var(--md-elev-2);
+}
+
+/* 消息流为顶部 snackbar 栈；报纸与满意度入口避开底部导航 */
+:root[data-device="phone"] #feed {
+  top: var(--lay-feed-top) !important;
+  left: 8px !important; right: 8px !important;
+  transform: none;
+  width: auto; min-width: 0;
+  max-width: none;
+}
+:root[data-device="phone"] #newsHost {
+  right: var(--lay-news-right) !important;
+  bottom: var(--lay-news-bottom) !important;
+  max-width: min(260px, calc(100vw - 24px));
+}
+:root[data-device="phone"] .sat-dock {
+  right: 8px;
+  bottom: calc(var(--lay-nav-h) + 64px + env(safe-area-inset-bottom, 0px));
+}
+:root[data-device="phone"] #scaleBar {
+  left: 12px;
+  bottom: calc(var(--lay-nav-h) + 16px + env(safe-area-inset-bottom, 0px));
+}
+:root[data-device="phone"] #coach {
+  top: calc(var(--lay-top-h) + 56px + env(safe-area-inset-top, 0px)) !important;
+  left: 8px !important;
+  width: min(300px, calc(100vw - 16px)) !important;
+}
+:root[data-device="phone"] #layerPanel {
+  top: calc(var(--lay-top-h) + 56px + env(safe-area-inset-top, 0px)) !important;
+  left: 8px !important;
+  max-height: calc(50dvh / var(--uiz, 1));
+}
+
+/* 手机隐藏桌面专用提示，触控目标统一 48dp */
+:root[data-device="phone"] .to-desktop { display: none !important; }
+:root[data-device="phone"] .btn,
+:root[data-device="phone"] .cm-btn,
+:root[data-device="phone"] .iconbtn,
+:root[data-device="phone"] .seg-ctl button,
+:root[data-device="phone"] .cm-seg button { min-height: 44px; }
+:root[data-input="touch"] .btn:hover,
+:root[data-input="touch"] .cm-btn:hover,
+:root[data-input="touch"] .cm-fab:hover { background: var(--md-container-lowest); box-shadow: var(--md-elev-0); }
+
+/* ---------- 全屏对话框层（主菜单 / 选城 / 设置 / 存档 / 统计）：保留原版 inset 0，仅统一为 MD3 surface ---------- */
+#screen, #stats, #netmap { position: fixed; inset: 0; }
+#screen.start, #screen.msel2 {
+  background: linear-gradient(90deg, var(--md-surface) 0%, rgba(251,252,255,.94) 24%, rgba(251,252,255,.5) 48%, rgba(251,252,255,0) 66%);
+}
+:root[data-theme="dark"] #screen.start,
+:root[data-theme="dark"] #screen.msel2 {
+  background: linear-gradient(90deg, var(--md-surface) 0%, rgba(18,24,36,.94) 24%, rgba(18,24,36,.5) 48%, rgba(18,24,36,0) 66%);
+}
+:root[data-device="phone"] #screen.start,
+:root[data-device="phone"] #screen.msel2 {
+  background: var(--md-surface);
+  place-items: center start;
+  padding-block: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+}
+:root[data-device="phone"] .start-menu { gap: 10px; }
+:root[data-device="phone"] .start-btn { min-height: 50px; }
+
+/* ---------- 高效渲染：面板内容裁剪与隔离，避免整页重绘 ---------- */
+#rightPanel .p-body, #legendCard .lc-body, .cm-panel .cm-body, #buildStack, #newsHost {
+  contain: layout paint;
+}
+@media (prefers-reduced-motion: reduce) {
+  #hudTop, #dock, #legendCard, #rightPanel, #toolbar, #buildStack, #feed, .cm-panel { transition-duration: 1ms !important; }
+}
