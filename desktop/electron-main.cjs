@@ -4,7 +4,7 @@
    这样 fetch、Web Worker、WASM 与 Service Worker 都按浏览器标准工作，全部计算留在客户端，无外网数据请求。
    关闭窗口时隐藏到系统托盘继续运行（模拟、自动存档与云同步不中断），托盘菜单可恢复或退出。 */
 
-const { app, BrowserWindow, shell, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, shell, Tray, Menu, nativeImage, ipcMain } = require('electron');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -35,13 +35,61 @@ function serve(req, res) {
   });
 }
 
+// 固定端口：浏览器存储按 origin 分区，随机端口会让每次启动读到不同的 localStorage / IndexedDB。
 function listen() {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     const server = http.createServer(serve);
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => resolve(server));
+    server.once('error', () => server.listen(0, '127.0.0.1', () => resolve(server)));
+    server.listen(41837, '127.0.0.1', () => resolve(server));
   });
 }
+
+// ---------------- 用户文件夹存档 ----------------
+// 每个键一个 UTF-8 文本文件，目录取「文档/城市与地铁社区版存档」；不可写时退回 Electron userData。
+let SAVE_DIR = null;
+function saveDir() {
+  if (SAVE_DIR) return SAVE_DIR;
+  const candidates = [];
+  try { candidates.push(path.join(app.getPath('documents'), '城市与地铁社区版存档')); } catch (e) {}
+  try { candidates.push(path.join(app.getPath('userData'), 'saves')); } catch (e) {}
+  for (const dir of candidates) {
+    try { fs.mkdirSync(dir, { recursive: true }); fs.accessSync(dir, fs.constants.W_OK); SAVE_DIR = dir; return dir; }
+    catch (e) { /* 换下一个目录 */ }
+  }
+  return null;
+}
+function safeName(key) {
+  const k = String(key == null ? '' : key);
+  return /^[A-Za-z0-9._-]{1,180}$/.test(k) ? k : null;
+}
+function storeFile(key) {
+  const name = safeName(key);
+  const dir = saveDir();
+  return name && dir ? path.join(dir, name + '.txt') : null;
+}
+ipcMain.on('cm-native-store', (event, req) => {
+  let out = null;
+  try {
+    const op = req && req.op;
+    if (op === 'dir') out = saveDir();
+    else if (op === 'openDir') { const d = saveDir(); if (d) { shell.openPath(d); out = true; } }
+    else if (op === 'get') { const f = storeFile(req.key); out = f && fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null; }
+    else if (op === 'put') {
+      const f = storeFile(req.key);
+      if (f && typeof req.value === 'string') {
+        const tmp = f + '.tmp';
+        fs.writeFileSync(tmp, req.value, 'utf8');
+        fs.renameSync(tmp, f);   // 原子替换，写一半断电也不会毁掉旧存档
+        out = true;
+      }
+    } else if (op === 'del') { const f = storeFile(req.key); if (f && fs.existsSync(f)) { fs.unlinkSync(f); out = true; } }
+    else if (op === 'keys') {
+      const dir = saveDir();
+      out = dir ? fs.readdirSync(dir).filter(n => n.endsWith('.txt')).map(n => n.slice(0, -4)) : [];
+    }
+  } catch (e) { console.warn('存档文件操作失败', e); }
+  event.returnValue = out;
+});
 
 let localServer = null, win = null, tray = null, quitting = false;
 
@@ -64,6 +112,7 @@ function createTray() {
     tray.setToolTip('城市与地铁 · 社区修改版（后台运行中）');
     const menu = Menu.buildFromTemplate([
       { label: '显示游戏窗口', click: showWindow },
+      { label: '打开存档文件夹', click: () => { const d = saveDir(); if (d) shell.openPath(d); } },
       { label: '后台运行说明', enabled: false },
       { type: 'separator' },
       { label: '退出', click: () => { quitting = true; app.quit(); } },
@@ -79,7 +128,8 @@ function createWindow(port) {
     width: 1440, height: 900, minWidth: 900, minHeight: 600,
     title: '城市与地铁 · 社区修改版',
     backgroundColor: '#eaf1f7',
-    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, spellcheck: false },
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, spellcheck: false,
+      preload: path.join(__dirname, 'preload.cjs') },
   });
   win.setMenuBarVisibility(false);
   win.loadURL('http://127.0.0.1:' + port + '/index.html');

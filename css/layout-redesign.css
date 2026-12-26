@@ -90,10 +90,7 @@
 }
 
 /* ---------- 通用：容器成为独立布局槽位（保留 fixed，兼容原版 transform 隐藏动画） ---------- */
-#hudTop, #dock, #legendCard, #rightPanel, #toolbar, #buildStack, #feed, #newsHost, #layerPanel {
-  contain: layout paint;
-}
-#hudTop > *, #dock > *, #legendCard > *, #rightPanel > *, #toolbar > * { contain: style; }
+/* 不使用 paint containment：toast、横幅、下拉与草案栏都可能溢出容器，裁切会造成界面冲突。 */
 
 /* ---------- Top app bar ---------- */
 #hudTop {
@@ -400,9 +397,7 @@
 :root[data-device="phone"] .start-btn { min-height: 50px; }
 
 /* ---------- 高效渲染：面板内容裁剪与隔离，避免整页重绘 ---------- */
-#rightPanel .p-body, #legendCard .lc-body, .cm-panel .cm-body, #buildStack, #newsHost {
-  contain: layout paint;
-}
+#rightPanel .p-body, #legendCard .lc-body, .cm-panel .cm-body { overscroll-behavior: contain; }
 @media (prefers-reduced-motion: reduce) {
   #hudTop, #dock, #legendCard, #rightPanel, #toolbar, #buildStack, #feed, .cm-panel { transition-duration: 1ms !important; }
 }

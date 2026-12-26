@@ -1,0 +1,62 @@
+/* 社区修改版 · 金手指 / 刷子 / 2D 切换的 MD3 样式（最后加载） */
+.cm-brush-btn, .cm-view2d-btn {
+  min-height: 40px; border-radius: var(--md-shape-md);
+  font: 600 12px/1.3 var(--font); color: var(--md-on-surface-variant);
+  display: grid; place-items: center;
+}
+.cm-brush-btn:hover, .cm-view2d-btn:hover { background: var(--md-state-layer); color: var(--md-primary); }
+:root[data-device="phone"] .cm-brush-btn, :root[data-device="phone"] .cm-view2d-btn {
+  min-height: 32px; padding: 0 10px; border-radius: var(--md-shape-full);
+}
+
+/* 刷面板：电脑贴导航轨右侧，手机为底部抽屉，均避开底部导航与工具栏 */
+#cmBrushPanel {
+  position: fixed; z-index: 62; zoom: var(--uiz, 1);
+  width: min(360px, calc(100vw - 24px));
+  padding: 14px 16px 16px;
+  background: var(--md-container-lowest); color: var(--md-on-surface);
+  border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-lg);
+  box-shadow: var(--md-elev-3);
+  display: flex; flex-direction: column; gap: 10px;
+}
+#cmBrushPanel[hidden] { display: none; }
+:root[data-device="desktop"] #cmBrushPanel,
+:root[data-device="tablet"] #cmBrushPanel {
+  left: calc(var(--lay-rail-left) + var(--lay-rail-w) + 12px);
+  top: var(--lay-drawer-top);
+}
+:root[data-device="phone"] #cmBrushPanel {
+  left: 8px; right: 8px; width: auto; top: auto;
+  bottom: calc(var(--lay-nav-h) + 22px + env(safe-area-inset-bottom, 0px));
+  border-radius: var(--lay-sheet-radius) var(--lay-sheet-radius) var(--md-shape-md) var(--md-shape-md);
+}
+.cm-brush-head { display: flex; align-items: center; gap: 8px; }
+.cm-brush-head strong { flex: 1; font-size: 15px; font-weight: 600; }
+.cm-brush-close { width: 32px; height: 32px; border: 0; border-radius: var(--md-shape-full); background: transparent; color: var(--md-on-surface-variant); font-size: 18px; cursor: pointer; }
+.cm-brush-close:hover { background: var(--md-state-layer); }
+.cm-brush-row { display: flex; align-items: center; gap: 10px; }
+.cm-brush-row > span { min-width: 36px; color: var(--md-on-surface-variant); }
+.cm-brush-row .cm-cheat-range { flex: 1; }
+.cm-brush-val { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: var(--md-primary); }
+.cm-brush-seg, .cm-cheat-seg {
+  display: inline-flex; gap: 4px; padding: 3px; background: var(--md-container); border-radius: var(--md-shape-full);
+}
+.cm-brush-seg button, .cm-cheat-seg button {
+  border: 0; background: transparent; color: var(--md-on-surface-variant);
+  border-radius: var(--md-shape-full); padding: 7px 14px; min-height: 36px; cursor: pointer;
+  font: 500 12px/1.3 var(--font);
+}
+.cm-brush-seg button.on, .cm-cheat-seg button.on {
+  background: var(--md-secondary-container); color: var(--md-on-secondary-container);
+}
+
+/* 地铁芯里的金手指视图 */
+.cm-cheat { display: flex; flex-direction: column; gap: 10px; }
+.cm-cheat h3 { margin: 0; font-size: 17px; font-weight: 600; }
+.cm-cheat-h { margin: 6px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .06em; color: var(--md-primary); }
+.cm-cheat-note { margin: 0; font-size: 12px; line-height: 1.6; color: var(--md-on-surface-variant); }
+.cm-cheat-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cm-cheat-k { min-width: 96px; font-weight: 500; }
+.cm-cheat-range { flex: 1 1 160px; min-width: 120px; accent-color: var(--md-primary); }
+.cm-cheat-val { min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--md-primary); }
+.cm-cheat-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }

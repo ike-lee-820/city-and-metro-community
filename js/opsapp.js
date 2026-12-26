@@ -414,6 +414,7 @@
     const go = function (v, target) {
       if (v === 'lines' || v === 'stations') { setRoot(v); if (target) (v === 'lines' ? openLine : openStation)(target); return; }
       if (v === 'fare') { setRoot('fare'); return; }
+      if (v === 'cheats' && navs.cheats) { setRoot('cheats'); return; }
       if (v === 'finance') { setRoot('finance'); return; }
       if (v === 'takeover' && navs.takeover) { if (target) self._tk = { rid: target }; setRoot('takeover'); return; }
       if (v === 'gates' && !navs.gates.hidden) { setRoot('gates'); return; }
@@ -448,6 +449,22 @@
       h('div', { class: 'mc-nav-list' }, Object.values(navs)),
       stateEl,
       h('button', { class: 'mc-exit', 'aria-label': '回到城市', onclick: function () { close(); } }, ic('back', 16), h('span', { class: 'lb' }, '回到城市')));
+    // 社区版金手指：连续点击五次左上角芯片图标，才在地铁芯里出现「金手指」导航。
+    let cheatClicks = [];
+    const addCheatsNav = function () {
+      if (navs.cheats || !CM.Cheats || !CM.Cheats.unlocked(g.mapId || 'gz')) return;
+      navs.cheats = nav('cheats', 'chip', '金手指');
+      rail.querySelector('.mc-nav-list').appendChild(navs.cheats);
+      if (CM.ui && CM.ui.toast) CM.ui.toast('金手指已开启', 'good');
+    };
+    rail.querySelector('.mc-brand').addEventListener('click', function () {
+      if (navs.cheats) return;
+      var t = performance.now();
+      cheatClicks = cheatClicks.filter(function (x) { return t - x < 2000; });
+      cheatClicks.push(t);
+      if (cheatClicks.length >= 5) { cheatClicks = []; if (CM.Cheats) { CM.Cheats.unlock(g.mapId || 'gz'); addCheatsNav(); setRoot('cheats'); } }
+    });
+    if (CM.Cheats && CM.Cheats.unlocked(g.mapId || 'gz')) addCheatsNav();
     // 顶栏：当前位置（详情页带返回箭头）与城市、日期
     const setBar = function (crumbs) {
       const nodes = [];
@@ -1057,7 +1074,11 @@
         h('button', { class: 'btn sm primary', disabled: can.ok ? null : true, 'data-tip': can.ok ? null : can.reason, onclick: function () { const r = g.confirmDraft(); if (!r.ok) self.toast(r.reason || '不能确认', 'bad'); } }, ic('check', 13), '确认建设'));
       I18(draftBar);
     };
-    const VIEWS = { home: overview, lines: linesView, stations: stationsView, fleet: fleetView, finance: financeView, takeover: takeoverView, line: lineDetail, station: stationDetail, fare: fareView, gates: gatesView };
+    const cheatsView = function () {
+      if (!CM.Cheats) { setContent([h('div', { class: 'note' }, '金手指不可用')]); return; }
+      CM.Cheats.render(setContent, h, self, g);
+    };
+    const VIEWS = { home: overview, lines: linesView, stations: stationsView, fleet: fleetView, finance: financeView, takeover: takeoverView, line: lineDetail, station: stationDetail, fare: fareView, gates: gatesView, cheats: cheatsView };
     const draw = function () {
       if (CM.game !== g) { close(null, true); return; }
       const keepLive = self.live;   // 详情面板的定时刷新项不受影响；App 内容按月与操作刷新

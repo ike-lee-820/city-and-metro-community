@@ -87,6 +87,17 @@
   sOffline.appendChild(oRow);
   body.appendChild(sOffline);
 
+  // ---- 本地存档（桌面端写入用户文件夹） ----
+  var sStore = section('本地存档');
+  var stNote = el('p', 'cm-note'); sStore.appendChild(stNote);
+  var stRow = row();
+  stRow.appendChild(button('打开存档文件夹', '', function () {
+    var n = window.CMNativeStore;
+    if (n && n.openDir) n.openDir(); else setStatus('当前平台没有本地存档文件夹', 'err');
+  }));
+  sStore.appendChild(stRow);
+  body.appendChild(sStore);
+
   // ---- 云存档 ----
   var sCloud = section('云存档（Cloudflare Worker + D1）');
   var cRow1 = row();
@@ -198,7 +209,12 @@
       });
     }, function (e) { list.innerHTML = ''; list.appendChild(el('p', 'cm-note', '读取云端列表失败：' + e.message)); });
   }
-  function open() { panel.hidden = false; updateDeviceNote(); updateLangNote(); refreshOffline(); refreshCloud(); refreshList(); }
+  function updateStoreNote() {
+    var dir = '', backend = '浏览器存储';
+    try { backend = CM.Save.backend(); dir = CM.Save.saveDir() || ''; } catch (e) {}
+    stNote.textContent = '存档后端：' + backend + (dir ? ' · 位置：' + dir : ' · 由浏览器按站点保存');
+  }
+  function open() { panel.hidden = false; updateDeviceNote(); updateLangNote(); refreshOffline(); refreshCloud(); refreshList(); updateStoreNote(); }
   function openCloud() {
     open();
     try {
@@ -220,5 +236,5 @@
     open: open, openCloud: openCloud, close: closePanel, toggle: function () { panel.hidden ? open() : closePanel(); },
     refreshOffline: refreshOffline, refreshCloud: refreshCloud, refreshList: refreshList
   };
-  updateDeviceNote(); updateLangNote(); refreshOffline(); refreshCloud();
+  updateDeviceNote(); updateLangNote(); refreshOffline(); refreshCloud(); updateStoreNote();
 })(window.CM);

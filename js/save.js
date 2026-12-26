@@ -77,12 +77,20 @@
       });
     });
   }
+  // 社区版：桌面壳把存档写到用户文件夹（每个键一个文件），避免随机端口造成存储分区漂移。
+  // 网页 / APK 无桥接时保持原版 IndexedDB → localStorage 回退链路。
+  const NAT = function () { return (typeof window !== 'undefined' && window.CMNativeStore && window.CMNativeStore.available) ? window.CMNativeStore : null; };
   const store = {
     put: function (key, str) {
+      const n = NAT();
+      if (n) return Promise.resolve().then(function () { n.put(key, str); return 'native'; })
+        .catch(function (e) { if (e.idbUnavailable) throw e; localStorage.setItem(key, str); return 'ls'; });
       return idbOp('readwrite', function (st) { return st.put(str, key); }).then(function () { return 'idb'; })
         .catch(function (e) { if (!e.idbUnavailable) throw e; localStorage.setItem(key, str); return 'ls'; });
     },
     get: function (key, where) {
+      const n = NAT();
+      if (n) return Promise.resolve().then(function () { const v = n.get(key); return v != null ? v : localStorage.getItem(key); });
       if (where === 'ls') return Promise.resolve().then(function () { return localStorage.getItem(key); });
       return idbOp('readonly', function (st) { return st.get(key); })
         .then(function (v) { return v != null ? v : localStorage.getItem(key); }, function (e) {
@@ -94,6 +102,8 @@
     },
     del: function (key, where) {
       try { localStorage.removeItem(key); } catch (e) { /* ignore */ }
+      const n = NAT();
+      if (n) { try { n.del(key); } catch (e) { /* ignore */ } return Promise.resolve(); }
       if (where === 'ls') return Promise.resolve();
       return idbOp('readwrite', function (st) { return st.delete(key); }).catch(function () { /* ignore */ });
     },
@@ -114,7 +124,8 @@
   function emptyIndex() { return { games: {}, slots: {} }; }
   function readIndex(strict) {
     try {
-      const s = localStorage.getItem(IDX);
+      const n = NAT();
+      const s = n ? n.get(IDX) : localStorage.getItem(IDX);
       if (!s) return emptyIndex();
       const o = JSON.parse(s);
       const object=function(v){return v&&typeof v==='object'&&!Array.isArray(v);};
@@ -122,7 +133,11 @@
       return o;
     } catch (e) { if(strict)throw new Error('存档索引无法读取，已停止改写并保留原数据；请先导出当前进度作为备份。');return emptyIndex(); }
   }
-  function writeIndex(idx) { localStorage.setItem(IDX, JSON.stringify(idx)); }
+  function writeIndex(idx) {
+    const str = JSON.stringify(idx), n = NAT();
+    if (n) { n.put(IDX, str); return; }
+    localStorage.setItem(IDX, str);
+  }
   function errMsg(e) {
     if (!e) return '未知错误';
     if (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014) return '浏览器本地存储空间不足（可删除旧存档或导出备份后清理）';
@@ -143,8 +158,10 @@
   // 同一时钟刻度内也按写入顺序排序，确保自动轮换及「最近存档」正确。
   function savedAt(requested) { lastSavedAt = Math.max(Date.now(), requested || 0, lastSavedAt + 1); return lastSavedAt; }
   Save.init = function () { return openDB(); };
-  Save.backend = function () { return db ? 'IndexedDB' : 'localStorage'; };
+  Save.backend = function () { return NAT() ? '用户文件夹' : (db ? 'IndexedDB' : 'localStorage'); };
+  Save.saveDir = function () { const n = NAT(); try { return n && n.dir ? n.dir() : null; } catch (e) { return null; } };
   Save.available = function () {
+    if (NAT()) return true;
     try { const k = P + '__t'; localStorage.setItem(k, '1'); localStorage.removeItem(k); return true; } catch (e) { return false; }
   };
   Save.envelope = function (game) {
