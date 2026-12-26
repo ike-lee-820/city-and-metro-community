@@ -373,7 +373,7 @@
   "hashes": {
     "LICENSE.txt": "c36e75fb328205fc66fd4f1af09256b68405a4edb01626c3a7df9c1ec4b40eed",
     "THIRD_PARTY_NOTICES.txt": "a8aacb42f58f6ac4c098be8db2d9550997fcb0eb99aba7b66a18c7a143844537",
-    "css/community-features.css": "1f1e3e89cda229ce2db9b91f439f2dd0240b1adca649f93313cbc3990f711552",
+    "css/community-features.css": "d8f207e95cb90bcf9f24f5d106b5b7a0d04b3c19265855374b45c7d5710f854c",
     "css/community.css": "0d90cf04f6a1aa9d9ab8f4513b029f2fe53f224bc87a47de5f5b6c369c93f123",
     "css/layout-redesign.css": "aa798901d6a698094023c3d16433282d62f5af6e55d54a933d07d47d589c4710",
     "css/material.css": "c01c8b949f728c9bca59ce7601dd307b61278ff47bfa6256ed86c1047f9751e4",
@@ -441,7 +441,7 @@
     "js/blocks_gz.bin": "ba6b21b86c5a82520c6a4d1c8e8413e0b6a1ed33e2b1204a275985acf9f63816",
     "js/buildings.js": "dce06d43b8573dc1cd023646e410759abf1d907cd5717f77b38228a05d5d03be",
     "js/cheat-models.js": "8a86621eaffb2aaa9d8591fcf66b7f5ea95bb31cf818f84ebf491c151c09b223",
-    "js/cheats.js": "59c15c62d020bc860f9540806fe96b3a0d0c0e863191d4562bcd80c516336809",
+    "js/cheats.js": "58e2082047ec7e15e198418cd81bf15acabe832fb5ea8ff895b0cbefecfbe29b",
     "js/city.js": "7326d3b51b5cc94083b0c3cfe60c0b66e4722958658559618aa7e5c884586eb0",
     "js/citylink.js": "f4b249ab11d5bbf5b6414d2099f2fa40d13deeaedef0fe49a7403114656147f3",
     "js/cloud-entry.js": "0ca9ff4f5cde373e6923011014597be5b59a71d5783957b3df4b06be1c7bed02",

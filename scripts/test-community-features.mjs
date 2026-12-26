@@ -19,7 +19,7 @@ if (!preload.includes('CMNativeStore') || !preload.includes('contextBridge')) th
 const main = await fs.readFile(path.join(root, 'desktop/electron-main.cjs'), 'utf8');
 if (!main.includes('cm-native-store') || !main.includes('41837') || !main.includes('城市与地铁社区版存档')) throw Error('桌面用户文件夹存档缺失');
 const cheats = await fs.readFile(path.join(root, 'js/cheats.js'), 'utf8');
-for (const k of ['communityCheats', 'renderCheats', 'installDockButton', 'aggregate', 'stationDaily', 'tripRates'])
+for (const k of ['communityCheats', 'renderCheats', 'installDockButton', 'aggregate', 'stationDaily', 'brushAt', 'brushCells', 'BRUSH_CAP'])
   if (!cheats.includes(k)) throw Error('金手指模块缺少：' + k);
 const models = await fs.readFile(path.join(root, 'js/cheat-models.js'), 'utf8');
 for (const k of ['communityCheatModels', 'attachGame', 'F.available', 'F.model', 'clone', 'unlock'])
@@ -105,32 +105,75 @@ else {
       if (r.modules.length) throw Error('模块缺失：' + r.modules);
       if (cfg.device === 'desktop' && (r.backend !== '用户文件夹' || !r.dir)) throw Error('桌面未走用户文件夹存档：' + JSON.stringify(r));
 
-      // 刷面板
+      // 刷模式：进入 / 提示卡 / 点击地图当地翻倍 / 单处封顶 / 存档 / 清除
       const bp = await page.evaluate(async () => {
         const wait = ms => new Promise(r => setTimeout(r, ms));
-        document.querySelector('.cm-brush-btn').click(); await wait(150);
+        const btn = document.querySelector('.cm-brush-btn');
+        btn.click(); await wait(150);
         const p = document.querySelector('#cmBrushPanel'), b = p.getBoundingClientRect(), miss = [];
         for (const e of p.querySelectorAll('button, input')) {
           const q = e.getBoundingClientRect(); if (q.width < 4 || q.height < 4) continue;
           const t = document.elementFromPoint(Math.round(q.x + q.width / 2), Math.round(q.y + q.height / 2));
           if (t && t !== e && !e.contains(t)) miss.push(String(e.className));
         }
-        const wasOpen = !p.hidden;
-        document.querySelector('.cm-brush-close').click();
-        return { hidden: !wasOpen, inside: b.x >= 0 && b.y >= 0 && b.x + b.width <= innerWidth + 1 && b.y + b.height <= innerHeight + 1, miss };
+        return { wasOpen: !p.hidden, on: btn.classList.contains('on'), mode: CM.Cheats.brushMode(),
+          inside: b.x >= 0 && b.y >= 0 && b.x + b.width <= innerWidth + 1 && b.y + b.height <= innerHeight + 1, miss };
       });
-      if (bp.hidden || !bp.inside || bp.miss.length) throw Error('刷面板异常：' + JSON.stringify(bp));
+      if (!bp.wasOpen || !bp.on || !bp.mode || !bp.inside || bp.miss.length) throw Error('刷模式面板异常：' + JSON.stringify(bp));
 
-      const br = await page.evaluate(() => {
-        CM.Cheats.set('brushKind', 'demand'); CM.Cheats.set('brush', 2, { silent: true });
-        const rates = CM.game.model.tripRates(CM.game.clock.y), brushAt2 = CM.Cheats.brush();
-        CM.Cheats.set('brushKind', 'pop', { silent: true });
-        CM.Cheats.set('brush', 1, { silent: true }); const p1 = CM.game.city.totals().pop;
-        CM.Cheats.set('brush', 2, { silent: true }); const p2 = CM.game.city.totals().pop;
-        CM.Cheats.set('brush', 1, { silent: true });
-        return { brush: brushAt2, ratesLen: rates.length, p1, p2 };
+      const target = await page.evaluate(() => {
+        const city = CM.game.city, R = CM.R;
+        for (let c = 0; c < city.N; c += 7) {
+          if (!(city.pop[c] > 0 || city.jobs[c] > 0)) continue;
+          const o = {}; R.P(c % city.W + 0.5, ((c / city.W) | 0) + 0.5, 0, o);
+          const sx = o.x, sy = o.y;
+          if (!(sx > 24 && sy > 24 && sx < innerWidth - 24 && sy < innerHeight - 24)) continue;
+          if (document.elementFromPoint(Math.round(sx), Math.round(sy)) !== R.cv) continue;
+          return { c, sx, sy, basePop: city.totals().pop, zone: city.zoneOf(c), zPop: CM.game.model.zPop[city.zoneOf(c)] };
+        }
+        return null;
       });
-      if (br.brush !== 2 || br.ratesLen < 5 || Math.abs(br.p2 / br.p1 - 2) > 0.01) throw Error('刷倍率未生效：' + JSON.stringify(br));
+      if (!target) throw Error('找不到可点击的地图格');
+      const brushAfter = async () => page.evaluate((cell) => {
+        const cs = CM.Cheats.brushCells(), city = CM.game.city;
+        let delta = 0;
+        for (const k in cs) { const c = +k; if (c < 0 || c >= city.N) continue; delta += city.pop[c] * (cs[k] - 1); }
+        return { mult: cs[cell] || 1, hits: CM.Cheats.brushHits(), cells: Object.keys(cs).length,
+          pop: city.totals().pop, delta, rates: CM.game.model.tripRates(CM.game.clock.y).length,
+          zPop: CM.game.model.zPop[city.zoneOf(cell)] };
+      }, target.c);
+      const b0 = await brushAfter();
+      await page.mouse.click(target.sx, target.sy);
+      const b1 = await brushAfter();
+      await page.mouse.click(target.sx, target.sy);
+      const b2 = await brushAfter();
+      await page.mouse.click(target.sx, target.sy);   // 第三次应被 4x 上限挡住
+      const b3 = await brushAfter();
+      if (b1.mult !== 2 || b1.hits !== 1) throw Error('首次点击未把当地目标翻倍：' + JSON.stringify({ b0, b1 }));
+      if (Math.abs(b1.pop - b0.pop - b1.delta) > Math.max(1, b0.pop * 1e-6)) throw Error('人口增量与刷点不符：' + JSON.stringify({ b0, b1 }));
+      if (b2.mult !== 4 || b2.hits !== 2 || b2.pop <= b1.pop) throw Error('第二次点击未到 4x：' + JSON.stringify({ b1, b2 }));
+      if (b3.mult !== 4 || b3.hits !== 2 || Math.abs(b3.pop - b2.pop) > Math.max(1, b2.pop * 1e-6)) throw Error('单处倍率未封顶：' + JSON.stringify({ b2, b3 }));
+      if (b3.rates !== 5) throw Error('出行率结构异常：' + b3.rates);
+      // 当地需求由小区人口派生：汇总后该小区人口放大，且重复汇总不会叠乘。
+      const zones = await page.evaluate((cell) => {
+        const g = CM.game, m = g.model, z = g.city.zoneOf(cell), z0 = m.zPop[z];
+        m.buildZones(g.compiled); const z1 = m.zPop[z];
+        m.buildZones(g.compiled); const z2 = m.zPop[z];
+        return { z0, z1, z2 };
+      }, target.c);
+      if (!(zones.z1 > zones.z0) || Math.abs(zones.z2 - zones.z1) > Math.max(1e-3, zones.z1 * 1e-6))
+        throw Error('当地通勤需求未随刷点放大或重复汇总叠乘：' + JSON.stringify(zones));
+      const persisted = await page.evaluate((cell) => {
+        try { const s = CM.game.serialize(); return !!(s.communityCheats && s.communityCheats.brushCells && s.communityCheats.brushCells[cell] === 4); }
+        catch (e) { return null; }
+      }, target.c);
+      if (persisted === false) throw Error('刷点未写入存档字段');
+      const cleared = await page.evaluate(() => {
+        CM.Cheats.clearBrush(); CM.Cheats.exitBrush();
+        return { cells: Object.keys(CM.Cheats.brushCells()).length, hits: CM.Cheats.brushHits(), mode: CM.Cheats.brushMode(), pop: CM.game.city.totals().pop };
+      });
+      if (cleared.cells || cleared.hits || cleared.mode || Math.abs(cleared.pop - b0.pop) > Math.max(1, b0.pop * 1e-6))
+        throw Error('清除刷点或退出模式失败：' + JSON.stringify({ cleared, b0 }));
 
       // 2D / 3D（v3.6 内置 setMapView，社区 dock 按钮调用同一入口）
       const vm = await page.evaluate(async () => {
@@ -202,9 +245,9 @@ else {
       if (!ch.inSave || !ch.saved) throw Error('存档字段或保存失败：' + JSON.stringify(ch));
       if (cfg.device === 'desktop' && ch.slotStore !== 'native') throw Error('桌面存档未写入用户文件夹：' + ch.slotStore);
       if (errors.length) throw Error('页面异常：' + errors.join('; '));
-      console.log('PASS ' + cfg.device + '：23地图离线、' + r.city + '开局、刷/2D/金手指/车型修改、存档后端=' + r.backend);
+      console.log('PASS ' + cfg.device + '：23地图离线、' + r.city + '开局、刷模式点击翻倍/2D/金手指/车型修改、存档后端=' + r.backend);
       await page.close();
     }
   } finally { await browser.close(); server.close(); }
-  console.log('PASS 社区功能：用户文件夹存档、全地图离线、2D 切换、五击金手指、倍率联动、车型解锁/复制/改数值');
+  console.log('PASS 社区功能：用户文件夹存档、全地图离线、2D 切换、刷模式点击翻倍与封顶、五击金手指、倍率联动、车型解锁/复制/改数值');
 }
