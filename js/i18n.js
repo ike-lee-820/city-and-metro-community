@@ -1,9 +1,7 @@
 'use strict';
 // Display-only localization: model strings, save files, IDs and editable values remain canonical.
 (function(CM){
-  const allowed=['zh-CN','zh-TW','en'],hasHan=s=>/\p{Script=Han}/u.test(s),caches=new Map([['zh-CN',new Map()]]),sources=new WeakMap(),attrs=new WeakMap(),listeners=new Set();
-  // 每种语言各用一份译文缓存：反复切换不再重建词典命中，且不会把翻译结果误当成原文。
-  let cache=caches.get('zh-CN');
+  const allowed=['zh-CN','zh-TW','en'],hasHan=s=>/\p{Script=Han}/u.test(s),cache=new Map(),sources=new WeakMap(),attrs=new WeakMap(),listeners=new Set();
   let language='zh-CN',traditional=null,namesReady=false,trie=null,templates=null;
   try{const s=JSON.parse(localStorage.getItem('cm1.settings')||'null');if(s&&allowed.includes(s.language))language=s.language;}catch(e){/* settings unavailable */}
   const en=CM.I18N_EN||Object.create(null),names=new Map(),nameLengths=new Map(),missing=new Set();
@@ -35,39 +33,17 @@
     const roman=window.pinyinPro?window.pinyinPro.pinyin(stem,{toneType:'none',type:'array'}).map(x=>x.charAt(0).toUpperCase()+x.slice(1)).join(''):stem;
     return roman+(tail?' '+tail:'');
   }
-  function addNames(m){
-    const list=[...(m.geo.names||[]),...(m.data.landmarks||[]).map(x=>x.name),...(m.data.regions||[]).flatMap(x=>[x.name,...(x.streets||[]),...(x.district||[])]),...(m.data.facilities||[]).flatMap(x=>[x.n,x.label]),...((m.data.bgViz&&m.data.bgViz.ferries)||[]).map(x=>x.name),...(m.data.districtLabels||[]).map(x=>x[0]),...Object.keys(m.data.roadYears||{}),...Object.keys(m.data.bridgeYears||{}),...(m.data.places||[]).map(x=>Array.isArray(x)?x[0]:x.name)];
-    if(m.data.defaultRegion)list.push(m.data.defaultRegion.name);
-    for(const task of m.data.histTasks||[])for(const anchor of task.anchors||[])list.push(anchor.name);
-    for(const raw of list)if(typeof raw==='string')for(const s of new Set([raw,raw.replace(/（.*?）/g,'').trim(),CM.U.stationLabel(raw)]))if(hasHan(s)&&s.length>1&&s.length<80&&!en[s]){
-      names.set(s,null);nameLengths.set(s[0],Math.max(nameLengths.get(s[0])||0,s.length));
-    }
-  }
   function initNames(){
     if(namesReady||!CM.MAPS)return;namesReady=true;
-    for(const m of Object.values(CM.MAPS))addNames(m);
+    for(const m of Object.values(CM.MAPS)){
+      const list=[...(m.geo.names||[]),...(m.data.landmarks||[]).map(x=>x.name),...(m.data.regions||[]).flatMap(x=>[x.name,...(x.streets||[]),...(x.district||[])]),...(m.data.facilities||[]).flatMap(x=>[x.n,x.label]),...((m.data.bgViz&&m.data.bgViz.ferries)||[]).map(x=>x.name),...(m.data.districtLabels||[]).map(x=>x[0]),...Object.keys(m.data.roadYears||{}),...Object.keys(m.data.bridgeYears||{}),...(m.data.places||[]).map(x=>Array.isArray(x)?x[0]:x.name)];
+      if(m.data.defaultRegion)list.push(m.data.defaultRegion.name);
+      for(const task of m.data.histTasks||[])for(const anchor of task.anchors||[])list.push(anchor.name);
+      for(const raw of list)if(typeof raw==='string')for(const s of new Set([raw,raw.replace(/（.*?）/g,'').trim(),CM.U.stationLabel(raw)]))if(hasHan(s)&&s.length>1&&s.length<80&&!en[s]){
+        names.set(s,null);nameLengths.set(s[0],Math.max(nameLengths.get(s[0])||0,s.length));
+      }
+    }
   }
-  // 空闲分片预热：逐地图填充地名表，每个时间片 <=6ms，避免启动期长任务卡住主线程。
-  // 先置 namesReady，防止分片中途 english() 回退到同步全量构建；未填到的词条暂时按需音译，几帧后补齐。
-  let namesIdleBusy=false;
-  function initNamesIdle(schedule){
-    if(namesReady||!CM.MAPS||namesIdleBusy)return false;
-    namesIdleBusy=true;namesReady=true;
-    const maps=Object.values(CM.MAPS);let i=0;
-    const step=function(){
-      const t0=performance.now();
-      while(i<maps.length){addNames(maps[i++]);if(performance.now()-t0>6)break;}
-      if(i<maps.length)schedule(step);else namesIdleBusy=false;
-    };
-    step();
-    return true;
-  }
-  function initTemplates(){
-    if(templates)return;
-    templates=Object.entries(en).filter(([k])=>/\{[\w.]+\}/.test(k)).map(([key,target])=>{const core=key.trim();if(core!==key){key=core;target=target.trim();}const keys=[];let last=0,pattern='^';for(const m of key.matchAll(/\{([\w.]+)\}/g)){pattern+=key.slice(last,m.index).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(.+?)';keys.push(m[1]);last=m.index+m[0].length;}pattern+=key.slice(last).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$';return {re:new RegExp(pattern),keys,target,weight:key.replace(/\{[\w.]+\}/g,'').length};}).sort((a,b)=>b.weight-a.weight);
-  }
-  function initTraditional(){if(window.OpenCC&&!traditional)traditional=window.OpenCC.Converter({from:'cn',to:'tw'});}
-  function initCaches(){for(const lang of allowed)if(!caches.has(lang))caches.set(lang,new Map());}
   function addToTrie(root,source,target){
     let n=root;for(let i=0;i<source.length;i++){const c=source[i];if(!n.has(c))n.set(c,new Map());n=n.get(c);}n.out=target;
   }
@@ -158,40 +134,12 @@
     }
     if(CM.Stats&&CM.Stats.isOpen())CM.Stats.redraw();if(CM.NetMap)CM.NetMap.refresh(true);
   }
-  let applied=false,pass=0;
-  function prewarm(){
-    // 21 张地图的地名表、词典 trie、繁体转换器与英文模板都在空闲时预先构建。
-    initNames();initTrie();initTemplates();initTraditional();initCaches();
-    return {names:names.size,phrases:trie.size,templates:templates.length,caches:caches.size};
-  }
-  // 分片版：地名表按空闲分片构建，其余小结构同步初始化（合计通常 <10ms）。
-  function prewarmIdle(schedule){
-    const sliced=initNamesIdle(schedule);
-    initTrie();initTemplates();initTraditional();initCaches();
-    return {mode:sliced?'idle':'sync',names:names.size,phrases:trie.size,templates:templates.length,caches:caches.size};
-  }
   function apply(next){
-    if(!allowed.includes(next))next='zh-CN';
-    if(typeof document==='undefined'){language=next;return;}
-    // 设置页的批量刷新、主题切换等都会重复调用同一语言，直接跳过整页重译。
-    if(applied&&language===next)return;applied=true;language=next;
-    if(!caches.has(next))caches.set(next,new Map());cache=caches.get(next);
-    document.documentElement.lang=language;document.documentElement.dataset.language=language;
-    // 可见控件先同步翻译，保证点击后立刻看到结果；其余节点按帧分片，避免长任务卡住主线程。
-    const critical=['#hudTop','#toolbar','#dock','#rightPanel','#screen','#legendCard','#feed','#buildStack'];
-    for(const sel of critical){const el=document.querySelector(sel);if(el)localize(el);}
-    document.title=text('城市与地铁');invalidate();for(const f of listeners)f(language);
-    const token=++pass,walker=document.createTreeWalker(document.body,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT);
-    let n;
-    const step=function(){
-      if(token!==pass)return;
-      const t0=performance.now();
-      while((n=walker.nextNode())&&performance.now()-t0<7){if(n.nodeType===3)node(n);else element(n);}
-      if(n)requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
+    if(!allowed.includes(next))next='zh-CN';language=next;cache.clear();
+    if(typeof document==='undefined')return;document.documentElement.lang=language;document.documentElement.dataset.language=language;
+    localize(document.body);document.title=text('城市与地铁');invalidate();for(const f of listeners)f(language);
   }
-  CM.I18n={text,get:()=>language,apply,localize,prewarm,prewarmIdle,name:nameEnglish,search:s=>(String(s)+' '+text(String(s))).toLowerCase(),on(fn){listeners.add(fn);return()=>listeners.delete(fn);},missing:()=>[...missing],stats:()=>({language,caches:[...caches].map(([k,v])=>[k,v.size]),names:names.size,trie:trie?trie.size:0,templates:templates?templates.length:0})};
+  CM.I18n={text,get:()=>language,apply,localize,name:nameEnglish,search:s=>(String(s)+' '+text(String(s))).toLowerCase(),on(fn){listeners.add(fn);return()=>listeners.delete(fn);},missing:()=>[...missing]};
   if(typeof document==='undefined')return;
   // Translate newly constructed controls before callers measure or attach them.
   const h=CM.U.h;CM.U.h=function(){const el=h.apply(this,arguments);localize(el);return el;};

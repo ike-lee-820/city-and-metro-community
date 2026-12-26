@@ -1,6 +1,6 @@
 {
   "name": "city-and-metro-community",
-  "version": "3.4.0",
+  "version": "4.1.0",
   "private": true,
   "description": "城市与地铁 社区修改版：三端界面适配、本地离线资源、语言切换优化与 Cloudflare Worker + D1 云存档。非商业使用，原版版权归 VinsonFung 所有。",
   "license": "SEE LICENSE IN LICENSE.txt",

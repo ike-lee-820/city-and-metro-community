@@ -2,7 +2,7 @@
 /* 社区改版 · 离线 Service Worker
    网页版首次进入后台预缓存全部游戏资源；之后所有地理数据、词典、图片与脚本都从本地 Cache Storage 读取。
    安装包（APK / EXE）内资源已内嵌，不依赖本文件。 */
-const CACHE = 'cm-community-v1';
+const CACHE = 'cm-community-v2';
 
 self.addEventListener('install', event => {
   event.waitUntil(

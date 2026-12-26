@@ -65,6 +65,6 @@ jobs:
           else
             gh release create "$TAG" "$APK" "$EXE" \
               --title "城市与地铁 社区修改版 $TAG 客户端（固定签名 release）" \
-              --notes "非官方社区修改版 $TAG，基于原版网页版 3.4.0 内核，仅限非商业使用。原版版权归 VinsonFung 所有。仅提供固定签名的 release APK 与 EXE（Android versionCode $CODE）。详见仓库 COMMUNITY_EDITION.md 与 README.community.md。"
+              --notes "非官方社区修改版 $TAG，基于原版网页版 3.6.0 内核，仅限非商业使用。原版版权归 VinsonFung 所有。仅提供固定签名的 release APK 与 EXE（Android versionCode $CODE）。详见仓库 COMMUNITY_EDITION.md 与 README.community.md。"
           fi
           gh release view "$TAG" --json assets --jq '.assets[].browser_download_url'

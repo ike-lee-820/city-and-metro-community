@@ -139,7 +139,7 @@ npx wrangler deploy                                    # 同名部署，直接�
 **重写的是整套视觉系统，不是玩法界面结构**：新增 `css/material.css`（最后加载），用 MD3 颜色角色 / 状态层 / 形状 / 高度 / 排版 / 动效覆盖原版所有变量与组件类，覆盖按钮、分段按钮、筛选芯片、输入框、卡片、顶栏、侧面板、主菜单、社区面板等；`css/style.css` 与 `css/community.css` 不改，所有 DOM 节点、事件、页面与快捷键原样保留。
 
 - **手机 / 电脑单独适配**：手机用底部导航栏、48dp 触控目标、安全区、底部抽屉式面板；电脑用侧边导航轨、更高信息密度、悬停状态层；平板居中。
-- **禁止 emoji**：`scripts/test-material-ui.mjs` 对 `js/` `css/` `desktop/` `index.html` 做源码级扫描，禁止 U+1F000–1FAFF、U+2600–27BF、U+FE0F；原有 🔒 / ♥ / ★ / ☆ / ✓ / ✗ / ✕ 全部换成印刷符号或内联 SVG，界面文本运行时也不含 emoji。
+- **禁止 emoji**：`scripts/test-material-ui.mjs` 对 `js/` `css/` `desktop/` `index.html` 做源码级扫描，禁止 U+1F000–1FAFF、U+2600–27BF、U+FE0F；原有装饰符号全部换成印刷符号或内联 SVG，界面文本运行时也不含 emoji。
 - **更高效**：移除全部 `backdrop-filter` 毛玻璃（地图每帧变化都要重新模糊，是最大的合成开销），改用 MD3 实色 surface + 轻阴影 + 状态层；动效统一强调缓动并尊重 `prefers-reduced-motion`。实测 390×844 Chromium 8 秒采样：帧间隔 p95 从约 50ms 降到 16.8ms、最长帧从约 133ms 降到 66.7ms、长任务从 18 个降到 10 个。
 - **玩法零遗漏**：构建时 `scripts/test-material-ui.mjs` 在真实 Chromium 中加载手机与电脑两档，校验 5 个建设工具、16 项工具/时间注册项、21 张地图、全部 22 个核心模块、9 个 HUD 容器、可见控件数量，以及「社区入口与其它控件零重叠」；原版全套存档/地图/交通/开发层测试照常运行。
 
@@ -157,10 +157,10 @@ npx wrangler deploy                                    # 同名部署，直接�
 | --- | --- |
 | `version` | 社区发行号，从 `4.0.0` 起独立迭代；用于 Release tag `v<version>` 与产物文件名 |
 | `code` | Android `versionCode`，每次版本变化 +1，保证固定签名 APK 可覆盖安装 |
-| `game` | 原版网页版内核 / 存档版本 `3.4.0`，**只读且永不改动**（存档兼容与多项测试依赖它） |
+| `game` | 所基于的原版网页版内核 / 存档版本 `3.6.0`，**社区侧不自行改动**（随上游升级时同步） |
 
 - 版本文件里的版本**尚未发布**时首发用它、不递增；已发布过之后，每次 push 到 `main` 自动 `patch +1` 并回写版本文件（CI 令牌提交，不会递归触发构建）；手动运行「构建 APK 与 EXE」可选 `patch` / `minor` / `major` / `none`。
-- `js/config.js` 的 `GAME_VERSION`、`game-manifest.json` 的 `version` 保持 `3.4.0` 不动；`package.json` 版本只在 CI 运行器内同步，用于 electron-builder 产物名。
+- `js/config.js` 的 `GAME_VERSION`、`game-manifest.json` 的 `version` 为 `3.6.0`（随上游同步）；`package.json` 版本只在 CI 运行器内同步，用于 electron-builder 产物名。
 - 版本迭代由 `scripts/community-version.mjs` 完成，Android 版本由 `scripts/patch-android-version.mjs` 写入 `versionName` / `versionCode`。
 
 ## GitHub Actions 构建固定签名 release 产物
@@ -183,4 +183,22 @@ node scripts/verify-game.mjs            # 校验源资源与发布清单
 node scripts/verify-game.mjs --dist     # 校验 dist
 node scripts/test-responsive-ui.mjs     # 原版响应式缩放断言
 node scripts/test-mobile-layout.mjs --help   # 原版移动端布局用例（需浏览器环境）
+```
+
+## 地图与车型修改（4.1.0 起）
+
+- **23 张地图全部内置离线**：内核同步到原版 v3.6.0，新增首尔、苏州与六城扩图；`game-manifest.json` 由构建生成并列出每个文件的哈希，离线运行时按清单把地理数据、城市数据、预制图与脚本写入本地缓存，APK / EXE 内嵌 `dist`。进 App 后断网也能选任意城市开局。缓存版本为 `cm-community-v2`，升级资源时记得递增（见《添加新地图指南.md》）。
+- **金手指 · 车型修改**：连续点击「地铁芯」左上角芯片图标五次开启金手指，新增「车型修改」分区。可解锁未开放车型到本存档，或复制一台新车型并修改载客量、价格、运营费、寿命、编组、速度、启用/退出年份、名称与配色；配置写在存档的 `communityCheatModels` 字段，**只有本存档生效**，换存档或新开局清空。
+- **各种比例屏幕可用**：`scripts/test-responsive-screens.mjs` 覆盖 11 档分辨率（320×568 小屏手机到 3440×1440 带鱼屏），真实开局后检查控件命中、容器越界与重叠；手机顶栏三行、桌面窄窗口两行顶栏与矮屏导航轨都有对应规则。
+
+## 自行加入新地图
+
+完整步骤见 [添加新地图指南.md](添加新地图指南.md)：geo / data 文件、两张预制图、`index.html` 两行登记、跑构建重建索引与清单、递增离线缓存版本、更新校验断言，最后跑验证清单。
+
+## 校验（补充）
+
+```bash
+node scripts/test-community-features.mjs   # 离线地图、开局、金手指、车型修改、存档
+node scripts/test-responsive-screens.mjs   # 11 档屏幕比例 UI 无遮挡
+node scripts/test-redesign.mjs             # 手机 / 电脑两套布局真实命中
 ```

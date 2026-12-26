@@ -496,9 +496,11 @@
     const colors = mate ? [color, mate] : [color];
     let out = '<g transform="translate(' + cx.toFixed(2) + ' ' + cy.toFixed(2) + ') rotate(' + angle.toFixed(2) + ')">';
     for (let j = 0; j < colors.length; j++) {
-      const y = mate ? (j ? 4 : -4) : 0;
-      out += '<path d="M' + -length + ' ' + y + 'h' + (2 * length) + '" stroke="' + colors[j] + '" stroke-width="' + (mate ? 8 : 14) + '" stroke-opacity=".36" stroke-linecap="round"/>';
-      out += '<path d="M' + -length + ' ' + y + 'h' + (2 * length) + '" stroke="' + colors[j] + '" stroke-width="3"/>';
+      // 地理线路图和导出图共用同一组外、内、内、外轨道。
+      const track = y => 'M' + -length + ' ' + y + 'h' + (2 * length);
+      const y = j ? 2 : 6, path = mate ? track(-y) + track(y) : track(0);
+      out += '<path d="' + path + '" stroke="' + colors[j] + '" stroke-width="' + (mate ? 4 : 14) + '" stroke-opacity=".36" stroke-linecap="round"/>';
+      out += '<path d="' + path + '" stroke="' + colors[j] + '" stroke-width="' + (mate ? 2 : 3) + '"/>';
     }
     return out + '<circle fill="white" r="3.6" stroke="#263c51" stroke-opacity=".5" stroke-width=".9"/></g>';
   }
@@ -999,7 +1001,12 @@
     };
     canvas.addEventListener('pointerdown', function (e) {
       if (onControl(e) || e.button !== 0) return;
-      canvas.setPointerCapture(e.pointerId);
+      // 线网图也可能在系统手势中丢失抬手事件。首指开启新一轮操作。
+      if (e.isPrimary) {
+        points.clear(); drag = pinch = null; multiTouch = false;
+        canvas.classList.remove('grabbing');
+      }
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* 手指已经离开。 */ }
       tgt = null;
       if (e.pointerType === 'touch') {
         points.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1043,14 +1050,18 @@
           pinch = points.size >= 2 ? pair() : null;
           if (!pinch && !tgt) setView(true);
         }
-        if (!points.size) multiTouch = false;
+        if (points.size === 1) {
+          const [id, p] = points.entries().next().value;
+          drag = { id, x: p.x, y: p.y, vx: view.x, vy: view.y, moved: false, panOnly: true };
+          multiTouch = false;
+        } else if (!points.size) multiTouch = false;
         canvas.classList.remove('grabbing');
         return;
       }
       if (!drag || drag.id !== e.pointerId) return;
       const d = drag; drag = null; canvas.classList.remove('grabbing');
       if (d.moved && !tgt) setView(true);
-      if (e.type !== 'pointerup' || d.moved) return;
+      if (e.type !== 'pointerup' || d.moved || d.panOnly) return;
       const t = document.elementFromPoint(e.clientX, e.clientY);
       const el = t && t.closest ? t.closest('[data-st]') : null;
       if (el && !(CM.NetReplay && CM.NetReplay.active())) locate(el.getAttribute('data-st'));

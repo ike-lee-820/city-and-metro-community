@@ -133,8 +133,13 @@
   }
   function rebuildTraffic() {
     var g = CM.game;
-    if (!g || g.pending || g.jumping || g.draft || g.settlementError) return;
-    try { g.pending = g.rebuildSettlementTraffic(g.model.year); } catch (e) { console.warn('需求重建失败', e); }
+    if (!g || g.jumping || g.draft || g.settlementError) return;
+    try {
+      // 交给原版自身的重建调度：运行中立即排队，暂停时只标记，开始游戏后自动重建，
+      // 不会在暂停状态塞进一个没人推进的 pending 而堵住存档序列化。
+      g._settlementTrafficNeedsRebuild = true;
+      if (g.speed > 0 && !g.pending && g.ensureSettlementTraffic) g.pending = g.ensureSettlementTraffic();
+    } catch (e) { console.warn('需求重建失败', e); }
   }
   function saveSoon() {
     persist();
@@ -208,6 +213,7 @@
           set('flow', 1); set('commerce', 1); set('sat', null); set('brush', 1);
           if (CM.ui && CM.ui.opsApp) CM.ui.opsApp.refresh();
         } }, '恢复默认'))));
+    if (CM.CheatModels) rows.push(CM.CheatModels.section(h, g));
     setContent(rows.filter(Boolean));
     if (CM.I18n) CM.I18n.localize(rows[0].parentElement || rows[0]);
   }

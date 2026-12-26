@@ -3,7 +3,7 @@
 > **这是《城市与地铁》的社区修改版，不是官方版本。**
 > 原版作者：**VinsonFung** · 原版仓库：<https://github.com/VinsonFung/city-and-metro>
 
-本仓库基于原版网页版 v3.4.0 制作，遵守原版的非商业许可，仅用于学习、研究与非商业游玩、修改与分享。
+本仓库基于原版网页版 v3.6.0 制作，遵守原版的非商业许可，仅用于学习、研究与非商业游玩、修改与分享。
 
 ## 许可与署名（必须保留）
 
@@ -17,7 +17,7 @@
 
 ## 相对原版的修改（清楚说明）
 
-新增内容，均为外围增量，**核心玩法、模拟规则、地图数据、地理数据库、存档格式与原版 `js/geo_*.js` / `js/data_*.js` 一字未改**：
+新增内容，均为外围增量，**相对所基于的原版 v3.6.0，核心玩法、模拟规则、地图数据、地理数据库、存档格式与 `js/geo_*.js` / `js/data_*.js` 未做社区侧改动**：
 
 1. **三端界面适配**：新增 `js/device-profile.js` 与 `css/community.css`，在原版 mobile / desktop 两级断点之外补出独立 `tablet` 档，输出 `data-device` / `data-input`，提供触控目标下限、安全区与大屏信息密度规则，并允许在「社区版设置」中手动锁定档位。原 `css/style.css` 未修改。
 2. **本地资源与本地计算**：新增 `sw.js` 与 `js/offline-runtime.js`，把首次联网读取收敛为「下载到本地一次」，后台预缓存 `game-manifest.json` 列出的全部资源并可断点续缓存；APK / EXE 内资源直接内嵌。所有模拟、寻路、瓦片与渲染计算仍在客户端 Worker / WASM 内核内完成，云存档之外不发起任何数据请求。
@@ -26,7 +26,7 @@
 5. **客户端与 CI**：新增 `desktop/electron-main.cjs`（本地 127.0.0.1 静态服务 + Electron 窗口）、`capacitor.config.json`、`package.json`、`.github/workflows/build-clients.yml` 与 `publish-release.yml`、`scripts/patch-android-signing.mjs`。只输出固定签名的 release APK 与 EXE：密钥与代码签名证书仅存于 GitHub Actions Secrets，仓库内不含私钥，每次构建复用同一套密钥。
 6. 入口 `index.html` 新增上述样式与脚本引用，加载器改为加载全部样式表（此前只读首个 `<link>`，导致 `css/community.css` 未生效、设置面板与云存档入口不可见）；`scripts/build.mjs` 增加把 `sw.js` 复制进 `dist` 的步骤；`scripts/verify-game.mjs` 给社区样式表也加版本哈希。
 7. **启动流畅度**：`js/offline-runtime.js` 的后台缓存改为每批 2 个、间隔 300ms、进度事件 250ms 节流；`sw.js` 不再对每个请求重复写入缓存，版本清单改网络优先；主菜单入口通过包装 `showStart` 注入，无常驻 DOM 观察器。
-8. **社区发行版本独立迭代**：新增 `community-version.json` 与 `scripts/community-version.mjs`，发行号从 `4.0.0` 起自行迭代（push 自动 patch+1，手动可指定 minor/major），不再沿用原版号 `3.4.0`；`code` 作为 Android `versionCode` 递增以支持覆盖安装。原版内核版本 `js/config.js` 的 `GAME_VERSION` 与 `game-manifest.json` 的 `version` 保持 `3.4.0` 不变，存档兼容性与相关测试不受影响。构建与发布工作流从版本产物动态生成 tag `v<version>` 与 APK/EXE 文件名，`scripts/patch-android-version.mjs` 把版本写入 Gradle；不再通过 tag push 触发构建，避免发布时递归构建。
+8. **社区发行版本独立迭代**：新增 `community-version.json` 与 `scripts/community-version.mjs`，发行号从 `4.0.0` 起自行迭代（push 自动 patch+1，手动可指定 minor/major），不再沿用原版号 `3.6.0`；`code` 作为 Android `versionCode` 递增以支持覆盖安装。原版内核版本 `js/config.js` 的 `GAME_VERSION` 与 `game-manifest.json` 的 `version` 随上游升级同步到 `3.6.0`，社区侧不自行改动，存档兼容性与相关测试随上游一同验证。构建与发布工作流从版本产物动态生成 tag `v<version>` 与 APK/EXE 文件名，`scripts/patch-android-version.mjs` 把版本写入 Gradle；不再通过 tag push 触发构建，避免发布时递归构建。
 
 9. **Rust 计算内核与显示性能**：新增 `src-sim/skim.rs` / `src-sim/skim-worker.js` / `scripts/build-skim-kernel.mjs`，把原版 `metroTree`（地铁广义成本最短路）用 Rust 重写为 WASM 内核 `js/skim-kernel.js`，与原版已有的 `src-sim/road.rs` 一起承担模拟层最重的数值计算。**逐位等价、不改任何玩法规则**：不启用快速数学、不重排求和，f32 舍入与最小堆平局顺序均按 JS 语义；`scripts/test-skim-kernel.mjs` 用 6 组随机线网逐字节比对 Rust 输出与原版 JS 函数。`js/sim.js` 只新增内核接入分支，WASM 不可用或内核异常时完整退回原版 JS 路径；交通缓存源码指纹 `js/sim-stamp.js` 相应更新。新增 `js/display-perf.js` 缓存 Canvas 文本测量并给全屏画布加 `contain` 提示，界面结构、颜色与绘制内容不变；`.github/workflows/build-rust-kernels.yml` 可在 CI 重建内核并跑 Rust 单元测试。
 
@@ -39,3 +39,7 @@
 ## 云存档与合规边界
 
 云存档服务由使用者自行部署到自己的 Cloudflare 账号，服务域名强制绑定 `metro.iobit.de5.net`（不可更换），`binding` 为 `DB`、`database_id` 为 `f68972da-ced7-4e48-b3b9-dee138a96ced`；本仓库不提供、不托管、不运营任何在线服务，也不收集玩家数据。请以非商业、无广告、无赞助的方式使用；若对外发布，须保留本声明与上述署名。
+
+13. **跟随上游地图与内核升级（4.1.0）**：把原版 v3.6.0 的地图与核心脚本整体同步进来，地图从 21 张增至 23 张（新增首尔 `se`、苏州 `su`，并带上六城扩图、城市任务、客流与换乘等更新），`js/geo-index.js`、预制图、`game-manifest.json` 与 `dist/` 一并重建；离线缓存名与本地标记升级为 `cm-community-v2` / `cm1.community.offline.v2`，保证所有地图及预制图都进入离线包，进 App 断网也能开局。新增 `scripts/test-responsive-screens.mjs`，在 320×568 至 3440×1440 共 11 种屏幕比例下真实开局，校验主菜单与 HUD 控件命中、容器不出视口、无大面积重叠；手机顶栏重排为三行、桌面窄窗口与矮屏的导航轨位置随之调整。
+14. **金手指车型修改（4.1.0）**：新增 `js/cheat-models.js`，在「金手指」面板里可解锁当前地图尚未开放（含外城 / 其它年代 / 其它制式）的车型，或以现有车型为模板复制出新车型，修改名称、简称、载客量、价格、运营费系数、寿命、最大编组、最高速度、启用/退出年份与车身配色。改动写入存档的 `communityCheatModels` 字段，随读档恢复，换存档或新开局自动清空；运行时只改内存车型表与查询函数，不修改原版车型数据文件，也不影响其它存档。
+15. **自行加入新地图**：新增《添加新地图指南.md》，说明 geo / data / 预制图 / 入口登记四件套、注册链路、离线清单与缓存版本、断言更新与完整验证清单；`scripts/test-community-features.mjs` 会逐一抓取清单内的地理数据与预览图，确认每张地图离线可达。

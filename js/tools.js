@@ -56,15 +56,29 @@
   // ---------------- 事件绑定 ----------------
   Tools.prototype.bind = function () {
     const cv = this.R.cv, self = this;
+    // WebView 切出手势时可能没有抬起、取消或丢失捕获通知。新一轮首指落下时，
+    // 上一轮触点一定已结束。真实的第二、第三指仍交给 touchDown 处理。
+    window.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'touch' && e.isPrimary && self.touches.size) self.cancelGesture();
+    }, true);
     cv.addEventListener('pointerdown', function (e) { if (self.touchDown(e)) return; self.onDown(e); });
     window.addEventListener('pointermove', function (e) { if (self.touchMove(e)) return; self.onMove(e); });
-    window.addEventListener('pointerup', function (e) { if (self.touchUp(e)) return; self.onUp(e); });
+    window.addEventListener('pointerup', function (e) { if (self.touchUp(e)) return; self.onUp(e); }, true);
     const cancelPointer = function (e) {
       self.touchUp(e);
       if (self.ptr && self.ptr.id === e.pointerId) self.cancelDrag();
     };
-    window.addEventListener('pointercancel', cancelPointer);
+    window.addEventListener('pointercancel', cancelPointer, true);
     cv.addEventListener('lostpointercapture', cancelPointer);
+    // 部分宿主只送达触摸事件。等本轮 pointerup 完成，避免把正常抬手当成取消。
+    const touchEnded = function (e) {
+      if (e.touches.length || !self.touches.size) return;
+      const last = self.touches.values().next().value;
+      setTimeout(() => {
+        if (self.touches.values().next().value === last) self.cancelGesture();
+      }, 0);
+    };
+    for (const name of ['touchend', 'touchcancel']) window.addEventListener(name, touchEnded, { capture: true, passive: true });
     cv.addEventListener('wheel', function (e) { e.preventDefault(); if (!self.game()) return; const k = e.deltaMode === 1 ? 40 : 1; self.R.zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * k * 0.0016)); }, { passive: false });
     cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     cv.addEventListener('dblclick', function (e) { self.onDbl(e); });
@@ -81,8 +95,9 @@
       self.keyMods = { ctrl: e.ctrlKey || e.metaKey, alt: e.altKey, shift: e.shiftKey };
       previewPointInput(e);
     });
-    window.addEventListener('blur', function () { self.keys.clear(); self.keyMods = {}; self.cancelDrag(); self.resetTouches(); });
-    document.addEventListener('visibilitychange', function () { if (document.hidden) { self.cancelDrag(); self.resetTouches(); } });
+    const interrupt = function () { self.keys.clear(); self.keyMods = {}; self.cancelGesture(); };
+    for (const name of ['blur', 'pagehide', 'orientationchange']) window.addEventListener(name, interrupt);
+    document.addEventListener('visibilitychange', function () { if (document.hidden) interrupt(); });
   };
   // 双指操作期间只跟踪地图上的触点。替换任一触点时，以新触点的位置重新计算起始距离。
   const touchPair = function (points) {
@@ -90,6 +105,13 @@
     return { a: a[0], b: b[0], angle: Math.atan2(q.y - p.y, q.x - p.x), d: Math.hypot(p.x - q.x, p.y - q.y) || 1, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
   };
   Tools.prototype.resetTouches = function () { this.touches.clear(); this.pinch = null; this.multiTouch = false; };
+  // 仅回滚被打断的那一次拖动。普通 cancelDrag 在切换延长工具或开始双指缩放时需要保留触点。
+  Tools.prototype.cancelGesture = function () {
+    this.resetTouches();
+    this.cancelDrag();
+    this.hover = this.cursor = this.snapPt = this.hint = this.portalHover = null;
+    this.ui.setTooltip(null);
+  };
   Tools.prototype.touchDown = function (e) {
     if (e.pointerType !== 'touch') return false;
     if (!this.game() || this.ui.blocking()) return true;
@@ -109,16 +131,26 @@
   Tools.prototype.touchMove = function (e) {
     const points = this.touches;
     if (e.pointerType !== 'touch') return false;
-    if (!points.has(e.pointerId)) return true;
+    const prev = points.get(e.pointerId);
+    if (!prev) return true;
+    if (this.ui.blocking()) { this.cancelGesture(); return true; }
+    // 捏合后只剩一指时可以继续平移，但直到全部抬手都不响应建站、点选或拖动手柄。
+    if (this.multiTouch && points.size === 1) {
+      const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+      if (!prev.pan && Math.hypot(dx, dy) <= 10) return true;
+      points.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: true });
+      this.R.panBy(dx, dy, e.clientX, e.clientY);
+      return true;
+    }
     points.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const p = this.pinch;
-    if (p && !this.ui.blocking() && (e.pointerId === p.a || e.pointerId === p.b)) {
+    if (p && (e.pointerId === p.a || e.pointerId === p.b)) {
       const next = touchPair(points);
       this.R.panBy(next.x - p.x, next.y - p.y, next.x, next.y);
       this.R.zoomAt(next.x, next.y, next.d / p.d);
       const delta = next.angle - p.angle;
       const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
-      if (Math.abs(turn) < 0.5 && next.d > 24) this.R.orbitBy(-turn, 0);
+      if (this.R.is3D() && Math.abs(turn) < 0.5 && next.d > 24) this.R.orbitBy(turn, 0);
       this.pinch = next;
     }
     return this.multiTouch;
@@ -161,7 +193,7 @@
     this.capturePointer(e.pointerId);
     this.ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, button: e.button, moved: false, t: performance.now() };
     if (e.button === 1) { this.ptr.pan = true; e.preventDefault(); return; }
-    if (e.button === 2 || (e.button === 0 && e.altKey)) { this.ptr.orbit = true; return; }
+    if (this.R.is3D() && (e.button === 2 || (e.button === 0 && e.altKey))) { this.ptr.orbit = true; return; }
     if (e.button === 0 && e.shiftKey && this.tool === 'demolish' && !g.jumping) { this.ptr.box = true; return; }   // 拆除工具：Shift + 拖动框选
     // 延长手柄：进入绘线，拖到目标位置松开即连线（只点击则从该端点开始逐站绘制）
     const point = this.pointInput(e);
@@ -257,7 +289,7 @@
     if (p.button === 0 && !p.moved && this.tool === 'select' && CM.Follow && !this.R.pickStation(e.clientX, e.clientY)) { const tr = CM.Follow.pick(e.clientX, e.clientY); if (tr) { CM.Follow.start(tr); return; } }
     if (p.button === 0 && !p.moved) {
       const point = this.pointInput(e);
-      this.onClick(e.clientX, e.clientY, this.tool === 'line' ? point === 'virtual' : e.shiftKey || e.altKey, e.ctrlKey || e.metaKey || e.shiftKey, point === 'bend');
+      this.onClick(e.clientX, e.clientY, this.tool === 'line' ? point === 'virtual' : e.shiftKey || e.altKey, e.ctrlKey || e.metaKey || e.shiftKey, point === 'bend', e.pointerType === 'touch');
     }
   };
 
@@ -314,7 +346,7 @@
       const k = M.xferKindOf(type, v, M.platType(station, other), [Math.cos(a), Math.sin(a)], M.sysId(line) === M.sysId(L));
       const transfer = M.xferSep(k, M.platSepM(station, lid, other));
       lines.push('与 ' + L.name + '：' + transfer.label + '，约 ' + U.fmtNum(transfer.min, 1) + ' 分钟');
-      if (transfer.kind === 'same' && transfer.angle <= 15.0001) parallel = true;
+      if (transfer.kind === 'same' && M.canAlignPlatforms(angle - a, M.platSepM(station, lid, other))) parallel = true;
     }
     if (parallel && !station.xp && !station.portal) lines.push('接线后可在车站「建设」中查看双岛同台换乘条件。');
   }
@@ -335,8 +367,13 @@
       }
       cx = S.x; cy = S.y;
     }
-    const chk = S ? { ok: true } : M.checkSite(g.city, cx, cy, this.buildType, this.siteOpt());
+    const cross = !S && this.tool === 'line' && this.intercityPlan({ x: cx, y: cy });
+    const chk = cross ? { ok: !cross.error, msg: cross.error } : S ? { ok: true } : M.checkSite(g.city, cx, cy, this.buildType, this.siteOpt());
     Object.assign(d, { c: { x: cx, y: cy }, a: a, pl: pl, cars: cars, half: half, snapSt: snapSt || null, ok: chk.ok });
+    if (cross) {
+      this.hint = { title: '建设跨城连接', lines: [cross.error || '松开后确认市界接驳位置'], bad: !chk.ok };
+      this.ui.setTooltip(this.hint, sx, sy); return;
+    }
     const lines = [], head = Math.round(((a / deg) % 180 + 180) % 180);
     if (S && this.tool !== 'line') lines.push('这里已有车站（车站最小间距 ' + CFG.metro.minSpacingM + ' m），松开选中这座车站');
     else if (S) {
@@ -369,8 +406,10 @@
       if (wasDrawing) this.platDir = null;
       return;
     }
-    const chk = this.siteCheck(w);
-    if (!chk.ok) { ui.toast('不能在此建站：' + chk.msg, 'bad'); return; }
+    if (this.tool !== 'line') {
+      const chk = this.siteCheck(w);
+      if (!chk.ok) { ui.toast('不能在此建站：' + chk.msg, 'bad'); return; }
+    }
     this.platOpts = { pl: d.pl, ax: d.a };
     try {
       if (this.tool === 'line') this.lineClick(w, null, null, false, false);
@@ -546,9 +585,9 @@
         tip = { title: (ln && ln.name ? ln.name + ' · ' : '') + net.stations[sg.a].name + '—' + net.stations[sg.b].name, lines: [CFG.metro.typeName[sg.type] + '轨道'] };
         if (this.tool === 'demolish') this.demolishTip(tip, { kind: 'seg', id: seg });
         if (this.tool === 'edit') tip.lines.push('点击选中后可拖动控制点调整线形');
-      } else if (this.tool === 'select' && R.tEase < 0.5) {
-        const L = R.pickLink(w.x, w.y, 0.22);
-        if (L && L.name) {
+      } else if (this.tool === 'select') {
+        const L = R.pickRoad(sx, sy, w);
+        if (L && L.cls >= 2 && (L.name || L.cls >= 3)) {
           const W = g.model.weights(g.clock.minute);
           const r0 = g.model.arcVolAt(2 * L.id, W) / g.model.cap(2 * L.id), r1 = g.model.arcVolAt(2 * L.id + 1, W) / g.model.cap(2 * L.id);
           tip = { title: g.city.roadNames[L.name] || ['', '支路', '次干道', '主干道', '快速路'][L.cls] || '道路', lines: ['当前饱和度（流量/通行能力）：' + U.fmtPct(Math.max(r0, r1), 0), '点击查看道路详情'] };
@@ -579,7 +618,7 @@
     if (yr && rg.pop && !city.regionOpen[k]) lines.push('城市人口达到约 ' + U.fmtPeople(rg.pop) + '时可能提前开放');
     if (rg.note) lines.push(rg.note.length > 64 ? rg.note.slice(0, 62) + '…' : rg.note);
     lines.push(building ? '开放前不能建站或铺设轨道，可推进时间等待开放' : (yr ? '开放后可以建站与铺设轨道' : '该区域不开放建设'));
-    return { title: '· 未开放：' + rg.name, lines: lines, bad: !!building };
+    return { title: '🔒 ' + rg.name, lines: lines, bad: !!building };
   };
   // ---------------- 测距 ----------------
   // 依次点击量距离：总长、步行与乘车时间、按约 1 km 站距的车站数和建设费（按所选建设方式粗略估算，实际以草案为准）
@@ -758,7 +797,14 @@
     const q = R.P(x, y, h), w = tag(ctx, q.x, q.y + 22, name, bad ? 'rgba(214,48,49,0.92)' : 'rgba(31,42,58,0.88)');
     this.tagRect = { x0: q.x - w / 2 - 4, y0: q.y + 7, x1: q.x + w / 2 + 4, y1: q.y + 37 };   // 悬停提示避开这块（UI.placeTip）
   };
+  Tools.prototype.intercityPlan = function (w, st, seg, mod, bend) {
+    if (!CM.DATA.cityLink?.frontier || st || seg || mod || bend || w.intercity || w.portal) return null;
+    const net = this.net();
+    return CM.CityLink.plan(this.game(), net, net.stations[this.chain], this.bends, w, this.buildType, this.siteOpt(), Math.max(0.18, Math.min(1.2, 12 / (this.R.z || 12))));
+  };
   Tools.prototype.linePreviewTip = function (w, st, seg, mod, bend) {
+    const cross = this.intercityPlan(w, st, seg, mod, bend);
+    if (cross) return { title: '建设跨城连接', lines: [cross.error || ('点击在市界接驳' + CM.DATA.cityLink.name + (cross.linked ? '，已对准邻城接驳点' : ''))] };
     if (bend) return this.chain ? { title: '添加转弯点', lines: ['点击放置转弯点，再连接下一站或虚拟节点'] } : { title: '请先选择或放置起点车站，再添加转弯点', lines: [] };
     const g = this.game(), net = this.net();
     if (!this.chain) {
@@ -880,7 +926,7 @@
   };
 
   // ---------------- 点击 ----------------
-  Tools.prototype.onClick = function (sx, sy, mod, multiKey, bend) {
+  Tools.prototype.onClick = function (sx, sy, mod, multiKey, bend, touch = false) {
     const g = this.game(), R = this.R;
     if (g.jumping) return;
     let w = this.world(sx, sy, this.buildH());
@@ -919,10 +965,15 @@
         else if (seg) ui.select({ kind: 'seg', id: seg });
         else if (fid0) ui.select({ kind: 'facility', id: fid0 });
         else {
-          const L = R.tEase < 0.5 ? R.pickLink(w.x, w.y, 0.22) : null;
+          const L = R.pickRoad(sx, sy, w, touch);
           const fid = L && L.cls >= 2 ? null : R.pickFacility(sx, sy, w.x, w.y);
-          if (L && L.cls >= 2) ui.select({ kind: 'road', id: L.id });
-          else if (fid) ui.select({ kind: 'facility', id: fid });
+          if (L && L.cls >= 2) {
+            ui.select({ kind: 'road', id: L.id });
+            this.hover = this.hint = null;
+            ui.setTooltip(null);
+            return;   // 已打开详情，避免重绘悬停提示遮住面板
+          }
+          if (fid) ui.select({ kind: 'facility', id: fid });
           else {
             const c = g.city.cellAt(w.x, w.y);
             if (CM.CityLink.at(g, w.x, w.y)) CM.CityLink.offer(ui);   // 已接通时点对岸城市的范围进入对岸
@@ -979,8 +1030,24 @@
   Tools.prototype.lineClick = function (w, st, seg, mod, bend) {
     const g = this.game(), ui = this.ui, self = this;
     this.fitSysType();   // 制式限定建设方式（v3.6）
-    const opts = this.stationOpts(w);
     this.syncDraft();
+    const cross = this.intercityPlan(w, st, seg, mod, bend);
+    if (cross) {
+      if (cross.error) { ui.toast(cross.error, 'info'); return; }
+      const name = CM.DATA.cityLink.name, chain = this.chain, platform = this.platOpts;
+      ui.confirm('建设跨城连接', (cross.linked ? '已对准' + name + '的接驳点。' : '') +
+        (cross.existing ? '沿用接驳站「' + cross.existing.name + '」。' : '在市界本侧设接驳站，按普通车站和实际轨道计费。') +
+        '确认建设并开通后可承接往返' + name + '的客流。两城独立运营。', '加入草案', function () {
+        if (self.game() !== g || self.chain !== chain || !CM.CityLink.enabled(g)) return;
+        self.bends = self.bends.slice(0, cross.n);
+        const prior = self.platOpts;
+        try { self.platOpts = platform; self.lineClick(cross.site, cross.existing?.id || null, null, false, false); }
+        finally { self.platOpts = prior; }
+      }, false, 'bridge');
+      return;
+    }
+    const opts = this.stationOpts(w);
+    if (w.intercity) opts.intercity = w.intercity;
     // 线路选择框打开时直接在地图上继续点击：按当前（默认）选择继续绘制
     if (ui.linePicker && !mod) ui.closeLinePicker();
     if (bend) {
@@ -1351,6 +1418,7 @@
       case 'cam.zoomOut': R.zoomAt(R.w / 2, R.h / 2, 1 / 1.3); break;
       case 'cam.fit': R.fitAllSmooth(); break;
       case 'cam.reset': ui.resetView(); break;
+      case 'view.toggle': ui.toggleView(); break;
       case 'view.under': ui.toggleUnder(); break;
       case 'view.netmap': ui.openNetMap(); break;
       case 'view.layer': ui.cycleLayer(1); break;
@@ -1412,10 +1480,12 @@
     if (KS.held('cam.right', K, this.keyMods)) dx -= sp;
     if (KS.held('cam.up', K, this.keyMods)) dy += sp;
     if (KS.held('cam.down', K, this.keyMods)) dy -= sp;
-    if (KS.held('cam.rotL', K, this.keyMods)) this.R.rotateBy(1.4 * dt);
-    if (KS.held('cam.rotR', K, this.keyMods)) this.R.rotateBy(-1.4 * dt);
-    if (KS.held('cam.tiltUp', K, this.keyMods)) this.R.tiltBy(-40 * dt);
-    if (KS.held('cam.tiltDown', K, this.keyMods)) this.R.tiltBy(40 * dt);
+    if (this.R.is3D()) {
+      if (KS.held('cam.rotL', K, this.keyMods)) this.R.rotateBy(1.4 * dt);
+      if (KS.held('cam.rotR', K, this.keyMods)) this.R.rotateBy(-1.4 * dt);
+      if (KS.held('cam.tiltUp', K, this.keyMods)) this.R.tiltBy(-40 * dt);
+      if (KS.held('cam.tiltDown', K, this.keyMods)) this.R.tiltBy(40 * dt);
+    }
     if (dx || dy) { if (CM.Follow && CM.Follow.active()) CM.Follow.stop(); this.R.panBy(dx, dy); }
   };
 
@@ -1513,7 +1583,7 @@
         const slow = cs.g.minRadiusM < M.fullSpeedRadius(L);
         const radius = Math.round(cs.g.minRadiusM);
         const label = bad && !adopted ? '弯道过急 ' + radius + ' m < ' + minR + ' m'
-          : slow ? '半径 ' + radius + ' m · 限速约 ' + M.curveKmh(radius) + ' km/h' : '最小半径 ' + radius + ' m √';
+          : slow ? '半径 ' + radius + ' m · 限速约 ' + M.curveKmh(radius) + ' km/h' : '最小半径 ' + radius + ' m ✓';
         tag(ctx, q.x, q.y - 22, label, bad ? tightColor : slow ? 'rgba(176,102,20,0.95)' : 'rgba(32,160,90,0.92)');
         if (bad && ts.circle) turnCircles(ctx, R, ts.circle, hh);
       }

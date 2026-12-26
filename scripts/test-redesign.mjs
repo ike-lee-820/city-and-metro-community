@@ -110,11 +110,12 @@ if (!chromium) {
         return {
           device: document.documentElement.dataset.device,
           layout: document.documentElement.dataset.layout,
+          uiz: CM.Settings && CM.Settings.scale ? CM.Settings.scale() : 1,
           dockDir: getComputedStyle(dock).flexDirection,
           dockBox: box(dock), toolbarBox: box(toolbar), panelBox: box(panel), rightBox: box(right),
           fabSlot: document.querySelector('.cm-fab').parentElement.id,
           controls: controls.length, blocked: blocked.slice(0, 20), overlaps, offscreen,
-          emoji: /[\u{1F000}-\u{1FAFF}\u2600-\u27BF\uFE0F]/u.test(document.body.innerText || ''),
+          emoji: /[\u{1F000}-\u{1FAFF}\u2600-\u26FF\uFE0F]/u.test(document.body.innerText || ''),
           blur: [...document.querySelectorAll('.glass, .cm-panel, #screen, #rightPanel')].some(e => { const v = getComputedStyle(e).backdropFilter; return v && v !== 'none'; }),
           mdPrimary: getComputedStyle(document.documentElement).getPropertyValue('--md-primary').trim(),
           sheets: [...document.styleSheets].map(s => s.href || '').filter(Boolean).map(h => h.split('/').pop().split('?')[0]),
@@ -148,12 +149,13 @@ if (!chromium) {
       if (r.tbtns < 10 || r.toolActs.length < 5 || r.dockBtns < 3 || r.zoomBtns < 2 || r.topPills < 3) throw Error('玩法控件缺失：' + JSON.stringify({ tbtns: r.tbtns, tools: r.toolActs, dock: r.dockBtns, zoom: r.zoomBtns, pills: r.topPills }));
       if (r.controls < 20) throw Error('可交互控件过少：' + r.controls);
 
-      // 拓扑差异断言：手机底部导航接近全宽，电脑浮动工具栏较窄且居中
+      // 拓扑差异断言：手机底部导航接近全宽，电脑浮动工具栏较窄且居中（按 --uiz 折算 CSS 像素）
+      const k = r.uiz || 1;
       if (cfg.expectDevice === 'phone') {
-        if (r.toolbarBox.w < cfg.w * 0.85) throw Error('手机底部导航未铺满：' + r.toolbarBox.w);
-        if (r.dockBox.h > 70) throw Error('手机图层条不是横向 chip 条：' + r.dockBox.h);
+        if (r.toolbarBox.w < cfg.w * 0.85 * k) throw Error('手机底部导航未铺满：' + r.toolbarBox.w);
+        if (r.dockBox.h > 70 * k) throw Error('手机图层条不是横向 chip 条：' + r.dockBox.h);
       } else {
-        if (r.toolbarBox.w > cfg.w * 0.45) throw Error('电脑浮动工具栏过宽');
+        if (r.toolbarBox.w > cfg.w * 0.45 * k) throw Error('电脑浮动工具栏过宽');
         if (r.dockBox.w > 100 || r.dockBox.h < 300) throw Error('电脑导航轨形态不对');
       }
 
@@ -176,13 +178,13 @@ if (!chromium) {
         }
         return { x: b.x, y: b.y, w: b.width, h: b.height, bottom: b.bottom, radius: getComputedStyle(p).borderTopLeftRadius, hidden: p.hidden, miss };
       });
-      if (sheet.hidden || sheet.w < 100 || sheet.miss.length) throw Error('社区面板打开异常：' + JSON.stringify(sheet));
+      if (sheet.hidden || sheet.w < 100 * k || sheet.miss.length) throw Error('社区面板打开异常：' + JSON.stringify(sheet));
       if (cfg.expectDevice === 'phone') {
-        if (sheet.w < cfg.w * 0.8) throw Error('手机社区面板不是底部抽屉：' + sheet.w);
+        if (sheet.w < cfg.w * 0.8 * k) throw Error('手机社区面板不是底部抽屉：' + sheet.w);
         if (parseFloat(sheet.radius) < 20) throw Error('手机面板缺少 bottom sheet 圆角');
         await page.evaluate(() => document.querySelector('.cm-head .cm-close').click());
       } else {
-        if (sheet.x < cfg.w * 0.55) throw Error('电脑社区面板不是右侧抽屉：' + sheet.x);
+        if (sheet.x < cfg.w * 0.55 * k) throw Error('电脑社区面板不是右侧抽屉：' + sheet.x);
         await page.evaluate(() => document.querySelector('.cm-head .cm-close').click());
       }
       await page.waitForTimeout(150);

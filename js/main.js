@@ -85,8 +85,9 @@
           reveal();
           if (!R.game) return;
           R.warm(800);
+          const before = R.frame;
           const until = performance.now() + 800;
-          while (request === themeRequest && R.game && !R.sharpReady() && !document.hidden && performance.now() < until) {
+          while (request === themeRequest && R.game && (R.frame === before || !R.sharpReady()) && !document.hidden && performance.now() < until) {
             await new Promise(function (resolve) { setTimeout(resolve, 0); });
             if (request === themeRequest) R.render(0, ui);
           }
@@ -136,6 +137,7 @@
     if (CM.game && CM.game !== g && CM.game.model) CM.game.model.retired = true;   // 旧进度的交通求解不再占用工作线程
     CM.game = g;
     if (CM.Fleet) CM.Fleet.ensure(g, isNew);   // 车队（v2.5）：新局的既有线路与旧存档按当前运营所需建立车队，并接入模拟
+    R.closeSceneError();
     R.setGame(g);
     CM.releaseGeos();
     showMenuBg(false);
@@ -151,9 +153,10 @@
     const briefNext = isNew && !g.tutorial && CM.DATA.briefing && ui.showBriefing;
     if (!briefNext) ui.closeScreen();
     const mp = CM.curMap(), cam = mp.cam || { cx: CFG.W / 2, cy: CFG.H / 2, zoom: 18 };
-    R.cam.cx = cam.cx; R.cam.cy = cam.cy; R.cam.zoom = R.cam.tz = cam.zoom; R.cam.view = 1; R.cam.t = 1; R.cam.under = R.cam.tu = 0; R.cam.anchor = null; R.cam.fly = null;
+    R.cam.cx = cam.cx; R.cam.cy = cam.cy; R.cam.zoom = R.cam.tz = cam.zoom; R.cam.view = R.cam.t = R.use3D() && CM.Settings.get('mapView') === '3d' ? 1 : 0; R.cam.under = R.cam.tu = 0; R.cam.anchor = null; R.cam.fly = null;
     R.cam.yaw = R.cam.tyaw = 0;
     R.resetView3D(); R.cam.pitch = R.cam.tpitch;
+    ui.updateViewButton();
     R.computeTransform();
     g.setSpeed(0);
     if (g.tutorial && CM.Tutorial) {
@@ -176,6 +179,7 @@
       if (!g.backupFailed) ui.doAutosave();
     }
     ui.renderToolbar();
+    if (!R.cam.view && CM.Settings.get('mapView') === '3d') R.fallback2D(true);
   }
   // 驱动开局 / 读档生成器：等待工作线程时让出主线程，普通步骤按短时间片推进。
   // 地图配置切换后暂停旧进度的模拟与绘制；失败时恢复旧地图、货币及进度。
@@ -203,7 +207,6 @@
   }
   function runLoad(mapId, message, makeGen, isNew, what) {
     if (loading) return;   // 包括尚未开始的延时任务，防止快速重复点击启动两次载入
-    if (!R.use3D()) { R.suspendScene(null, () => runLoad(mapId, message, makeGen, isNew, what)); return; }
     mapId = CM.MAPS[mapId] ? mapId : 'gz';
     const prev = CM.game;
     const job = loading = { gen: null, timer: null, waitAt: null, reported: -1, reportedLabel: null, mapId: CM.mapId, prevRetired: prev && prev.model && prev.model.retired };
@@ -260,7 +263,8 @@
         end();
         if (!prev) CM.MenuBg.run(true);
         if (e && e.code === 'LOAD_TIMEOUT') for (const pool of [CM.SkimPool, CM.OdPool, CM.CarPool, CM.DemandPool]) if (pool) pool.fail('载入计算长时间未响应');
-        CM.useMap(job.mapId || 'gz');
+        if (prev) CM.useMap(job.mapId);
+        else CM.useMenuMap();
         CM.releaseGeos();
         if (prev && CM.game === prev) {
           if (prev.model) prev.model.retired = job.prevRetired;
@@ -313,7 +317,7 @@
     if (CM.CityLink) CM.CityLink.clear();
     if (CM.Follow) CM.Follow.stop(true);
     if (CM.Tutorial) CM.Tutorial.detach();
-    CM.useMap('gz');   // 开始界面背景是广州
+    CM.useMenuMap();
     CM.releaseGeos();
     ui.closeSearch();
     if (CM.NetMap) CM.NetMap.close();
@@ -340,7 +344,9 @@
   let sampleStart = 0, previousPaint = 0;
   const intervals = [];
   function recordPaint(t) {
-    const stats = R.stats, width = R.v3.cv.width, height = R.v3.cv.height;
+    const canvas = R.v3?.shown ? R.v3.cv : R.cv;
+    const stats = R.stats, width = canvas.width, height = canvas.height;
+    stats.backend = R.p3 ? (R.v3.gpu?.ready && R.v3.gpu.frames ? 'WebGPU + WebGL 2' : 'WebGL 2') : '2D';
     if (width !== stats.width || height !== stats.height || t - previousPaint > 2000) {
       sampleStart = previousPaint = t; intervals.length = 0;
       stats.width = width; stats.height = height; stats.fps = stats.p95Ms = 0;
@@ -358,10 +364,13 @@
     ui.updateRenderStats();
   }
   let idleN = 0, uiDt = 0, inputAt = 0;
-  for (const ev of ['pointermove', 'pointerdown', 'wheel', 'keydown']) window.addEventListener(ev, function () { inputAt = performance.now(); }, { capture: true, passive: true });
+  for (const ev of ['pointermove', 'pointerdown', 'wheel', 'keydown']) window.addEventListener(ev, function () {
+    inputAt = performance.now();
+    if (ev === 'pointerdown' || ev === 'keydown') ui.lastActionAt = inputAt;
+  }, { capture: true, passive: true });
   const isStill = function (g, t) {
-    return g.speed === 0 && !g.jumping && !g.pending && !g.draft && !R.interacting && t - inputAt > 600 && !waiting && !R.warmUntil && !R.stats.pendingVisible
-      && !(R.fx && R.fx.length) && !R.hl && !R.cam.fly && !R.v3?.modelsPending && !R.overviewJob && !CM.Follow.active() && !CM.Tutorial.active();
+    return g.speed === 0 && !g.jumping && !g.pending && !g.draft && !R.interacting && t - inputAt > 600 && !waiting && !R.warmUntil && R.cam.t === R.cam.view && !R.stats.pendingVisible
+      && !(R.fx && R.fx.length) && !R.hl && !R.cam.fly && !(R.p3 && R.v3?.modelsPending) && !R.overviewJob && !CM.Follow.active() && !CM.Tutorial.active();
   };
   function frame(t) {
     requestAnimationFrame(frame);
@@ -386,8 +395,8 @@
     // 静止画面降频（v2.5 性能）：暂停、没有操作、没有待补的地图块和动画时每 6 帧才重绘一次，把 CPU 与 GPU 省下来
     const still = !hold && isStill(g, t);
     idleN = still ? idleN + 1 : 0;
-    const paint = !hold && (!still || idleN % 6 === 0);
-    if (paint) { lastTimePaint = t; try { R.render(dt, ui); if (!R.scenePaused && !R.contextLost) recordPaint(t); } catch (e) { R.suspendScene(e); } }
+    const paint = !hold && (!still || idleN % (ui.roadFlow?.animate ? 2 : 6) === 0);
+    if (paint) { lastTimePaint = t; try { R.render(dt, ui); if (!R.scenePaused && !R.contextLost) recordPaint(t); } catch (e) { if (R.is3D()) R.fail3D(e); else R.suspendScene(e); } }
     // 界面与环境音是低优先级任务：镜头移动时约 20 次/秒，其余时间每帧（dt 累计，不丢时间）
     uiDt += dt;
     if (!R.interacting || uiDt >= 0.05) {
@@ -428,5 +437,4 @@
   CM.Save.init().then(startMenu, startMenu).catch(e => {
     console.error(e); window.dispatchEvent(new Event('metro-failed'));
   });
-  setTimeout(function () { if (CM.prewarmThumbs) CM.prewarmThumbs(document.documentElement.dataset.theme); }, 1500);
 })(window.CM);

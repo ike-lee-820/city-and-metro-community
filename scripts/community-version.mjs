@@ -1,6 +1,6 @@
-// 社区发行版本独立迭代（不沿用原版游戏内核版本 3.4.0）。
+// 社区发行版本独立迭代（不沿用原版游戏内核版本 3.6.0）。
 // community-version.json 是唯一版本源：version = 发行号，code = Android versionCode，
-// game = 原版游戏内核/存档版本（只读说明，永不改动，存档兼容与多项测试依赖它）。
+// game = 所基于的原版游戏内核/存档版本（随上游升级时同步更新，社区侧不自行改动）。
 // 用法：node scripts/community-version.mjs [--read|--bump patch|minor|major|none]
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -11,7 +11,7 @@ const file = path.join(root, 'community-version.json');
 export async function readVersion(f = file) {
   const d = JSON.parse(await readFile(f, 'utf8'));
   if (!/^\d+\.\d+\.\d+$/.test(d.version)) throw Error('社区版本号格式错误');
-  if (d.game !== '3.4.0') throw Error('原版游戏内核版本不可更改');
+  if (d.game !== '3.6.0') throw Error('原版游戏内核版本不可随意更改');
   return d;
 }
 export function bump(d, kind = 'patch') {

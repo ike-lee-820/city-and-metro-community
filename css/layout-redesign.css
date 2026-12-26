@@ -46,7 +46,7 @@
 :root[data-device="phone"] {
   --lay-gap: 8px;
   --lay-bar-h: 52px;
-  --lay-top-h: 132px;   /* 手机顶栏两行：操作行 + 可横向滚动的指标行 */
+  --lay-top-h: 138px;   /* 手机顶栏三行：城市/时间行 + 操作行 + 可横向滚动的指标行 */
   --lay-nav-h: 62px;
   --lay-top-top: calc(6px + env(safe-area-inset-top, 0px));
   --lay-top-left: 8px;
@@ -87,6 +87,25 @@
   --lay-feed-top: 82px;
   --lay-news-bottom: 18px;
   --lay-news-right: 12px;
+}
+
+/* 桌面/平板窄窗口（761–1100px、pointer fine）：原版顶栏折成两行，
+   把导航轨、抽屉、侧栏与消息流下推到顶栏之下，避免盖住第二行的指标。 */
+@media (min-width: 761px) and (max-width: 1100px) and (pointer: fine) {
+  :root[data-device="desktop"], :root[data-device="tablet"] {
+    --lay-rail-top: calc(var(--mobile-hud-bottom, 130px) / var(--uiz, 1) + 8px);
+    --lay-drawer-top: calc(var(--mobile-hud-bottom, 130px) / var(--uiz, 1) + 8px);
+    --lay-side-top: calc(var(--mobile-hud-bottom, 130px) / var(--uiz, 1) + 8px);
+    --lay-feed-top: calc(var(--mobile-hud-bottom, 130px) / var(--uiz, 1) + 8px);
+  }
+}
+/* 矮屏桌面/平板：压缩导航轨，保证追加快捷按钮（刷 / 2D）无需滚动就能点到。 */
+@media (max-height: 720px) {
+  :root[data-device="desktop"] #dock, :root[data-device="tablet"] #dock { gap: 3px !important; padding: 6px !important; }
+  :root[data-device="desktop"] #dock .dockbtn,
+  :root[data-device="tablet"] #dock .dockbtn { min-height: 36px; }
+  :root[data-device="desktop"] #dock #zoomCtl button,
+  :root[data-device="tablet"] #dock #zoomCtl button { min-height: 24px; height: 24px; }
 }
 
 /* ---------- 通用：容器成为独立布局槽位（保留 fixed，兼容原版 transform 隐藏动画） ---------- */
@@ -218,25 +237,49 @@
    ============================================================ */
 
 /* 紧凑顶栏：两行信息，横向可滚动，不占满屏宽 */
-/* 手机顶栏彻底重排为两行 MD3 app bar：第一行城市/时间/操作，第二行横向滚动指标 */
+/* 手机顶栏重排为三行 MD3 app bar；每行独占全宽并各自横向滚动，避免 3.6 新增的时代 chip / 时间选项与操作按钮互相叠压 */
 :root[data-device="phone"] #hudTop {
   min-height: var(--lay-top-h);
   height: var(--lay-top-h);
-  gap: 6px;
-  display: grid !important;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: 46px 46px;
-  align-items: center;
-  overflow: hidden;
+  gap: 5px;
+  display: flex !important;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  overflow: visible;
 }
 :root[data-device="phone"] #hudTop .spacer { display: none; }
-:root[data-device="phone"] #hudTop .citybar { grid-column: 1; grid-row: 1; min-width: 0; }
-:root[data-device="phone"] #hudTop .actions { grid-column: 2; grid-row: 1; }
-:root[data-device="phone"] #hudTop .metrics { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
+:root[data-device="phone"] #hudTop .citybar,
+:root[data-device="phone"] #hudTop .actions,
+:root[data-device="phone"] #hudTop .metrics {
+  width: 100%; min-width: 0; box-sizing: border-box; flex: none; height: 40px;
+}
+:root[data-device="phone"] #hudTop .actions { justify-content: flex-end; }
 :root[data-device="phone"] #hudTop .cluster { padding: 3px 5px; border-radius: var(--md-shape-full); }
 :root[data-device="phone"] #hudTop .cluster.metrics,
-:root[data-device="phone"] #hudTop .cluster.citybar { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+:root[data-device="phone"] #hudTop .cluster.citybar,
+:root[data-device="phone"] #hudTop .cluster.actions { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 :root[data-device="phone"] #hudTop .cluster > * { flex: none; }
+/* 原版窄屏把 citybar 排成两行 grid，第二行（倍速 / 推进）会溢出到指标行并互相挡住；
+   手机三行布局里城市行必须单行 flex + 横向滚动，并清掉所有内部 grid 定位。 */
+:root[data-device="phone"] #hudTop .citybar {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  grid-template: none !important;
+  align-items: center !important;
+  gap: 5px !important;
+}
+:root[data-device="phone"] #hudTop .citybar > * {
+  grid-column: auto !important; grid-row: auto !important;
+  justify-self: auto !important; align-self: center !important;
+  margin-left: 0 !important;
+}
+:root[data-device="phone"] #hudTop .citybar .daypill { flex: 0 0 auto !important; min-width: 0 !important; }
+:root[data-device="phone"] #hudTop .citybar .erachip { flex: 0 0 auto !important; }
+:root[data-device="phone"] #hudTop .citybar .speed,
+:root[data-device="phone"] #hudTop .citybar .jumps { flex: 0 0 auto !important; }
+:root[data-device="phone"] #hudTop .citybar .speed { margin-left: auto !important; }
 
 /* 导航轨 → 横向图层 chip 条（这是手机与电脑布局的本质差异） */
 :root[data-device="phone"] #dock {

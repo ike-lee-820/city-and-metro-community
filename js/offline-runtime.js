@@ -7,7 +7,7 @@
    云存档是唯一可选的外网连接，且失败时自动降级为本地存档。 */
 (function (CM) {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
-  var KEY = 'cm1.community.offline', CACHE = 'cm-community-v1';
+  var KEY = 'cm1.community.offline.v2', CACHE = 'cm-community-v2';
   var protocol = location.protocol;
   var native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   var embedded = native || /^(file|capacitor|app|electron):$/i.test(protocol);

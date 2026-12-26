@@ -3,6 +3,7 @@
 (function (CM) {
   const KEY = 'cm1.settings';
   const DEF = {
+    mapView: '3d',    // 本机地图视角，独立于进度与地下视图
     language: 'zh-CN',    // 仅切换显示语言，不改地图、模拟与存档中的原文
     lighting: true,
     stationModels: true,
@@ -41,6 +42,7 @@
   } catch (e) { /* 存储不可用时使用默认值 */ }
   const resolution = v => ['auto', 'native', '1080p', '1440p', '4k'].includes(v) ? v : 'auto';
   cur.resolution = resolution(cur.resolution);
+  if (cur.mapView !== '2d') cur.mapView = '3d';
   if (cur.renderer !== 'webgl') cur.renderer = 'auto';
   cur.renderStats = cur.renderStats === true;
   cur.colorBlind = cur.colorBlind === true;
@@ -63,11 +65,12 @@
     DEF: DEF,
     get: function (k) { return cur[k]; },
     // 手机采用更紧凑的基准；设置中保存的大小偏好不改写，几何定位共用实际缩放值。
-    scale: function () { const value = Number(cur.uiScale), base = Number.isFinite(value) && value > 0 ? value : 1; return mqCompact && mqCompact.matches ? Math.max(0.85, base * 0.9) : base; },
+    scale: function () { const value = Number(cur.uiScale), base = Number.isFinite(value) && value > 0 ? value : 1; return mqCompact && mqCompact.matches ? Math.max(0.75, base * 0.8) : base; },
     all: function () { return Object.assign({}, cur); },
     set: function (k, v) {
       if (k === 'language' && !['zh-CN', 'zh-TW', 'en'].includes(v)) v = 'zh-CN';
       if (k === 'resolution') v = resolution(v);
+      if (k === 'mapView' && v !== '2d') v = '3d';
       if (k === 'renderer' && v !== 'webgl') v = 'auto';
       if (k === 'colorBlind' || k === 'immersive' || k === 'renderStats') v = v === true;
       if (k === 'recentColors') v = recent(v);

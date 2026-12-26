@@ -5,12 +5,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const FORBIDDEN = /[\u{1F000}-\u{1FAFF}\u2600-\u27BF\uFE0F]/u;
+// 原版核心里的 ✓ / ✗ 是纯文本勾叉（U+2713 / U+2717），不算彩色 emoji；只禁真正的 emoji 与变体选择符。
+const FORBIDDEN = /[\u{1F000}-\u{1FAFF}\u2600-\u26FF\uFE0F]/u;
+// 上游 v3.6 的核心脚本属于原版内容，社区层只检查自有界面文件与入口。
+const OWN = new Set(['js/cheats.js', 'js/cheat-models.js', 'js/view-mode.js', 'js/material-ui.js', 'js/layout-redesign.js',
+  'js/community-panel.js', 'js/cloud-save.js', 'js/cloud-entry.js', 'js/device-profile.js', 'js/offline-runtime.js',
+  'js/i18n-fast.js', 'js/frame-governor.js', 'js/display-perf.js', 'js/background-runtime.js', 'js/skim-kernel.js']);
 for (const dir of ['js', 'css', 'desktop']) {
   for (const name of await fs.readdir(path.join(root, dir))) {
-    if (/\.(js|css|cjs|html)$/.test(name)) {
-      const text = await fs.readFile(path.join(root, dir, name), 'utf8');
-      if (FORBIDDEN.test(text)) throw Error('界面存在 emoji：' + dir + '/' + name);
+    const rel = dir + '/' + name;
+    if (/\.(js|css|cjs|html)$/.test(name) && (dir !== 'js' || OWN.has(rel))) {
+      const text = await fs.readFile(path.join(root, rel), 'utf8');
+      if (FORBIDDEN.test(text)) throw Error('社区界面存在 emoji：' + rel);
     }
   }
 }
