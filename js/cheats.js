@@ -12,7 +12,7 @@
   var BRUSH_CAP = 4;        // 单格累计倍率上限：1 → 2 → 4
   var BRUSH_HITS = 60;      // 每张地图最多点击次数
   var BRUSH_CELLS = 512;    // 存档里最多保留的刷点格数
-  var DEF = { flow: 1, commerce: 1, sat: null, unlocked: false, brushCells: {}, brushHits: 0 };
+  var CAR_CHOICES = [8, 12, 16, 32], KMH_CHOICES = [160, 200, 250, 300], SIZE_CHOICES = ['XL', 'XXL', 'MAX'];
 
   function clamp(v, a, b, d) { v = Number(v); return isFinite(v) ? Math.min(b, Math.max(a, v)) : d; }
   function normCells(o) {
@@ -32,6 +32,9 @@
       commerce: clamp(c.commerce, 0.1, 10, 1),
       sat: c.sat == null ? null : clamp(c.sat, 0, 100, null),
       unlocked: c.unlocked === true,
+      maxCars: CAR_CHOICES.indexOf(+c.maxCars) >= 0 ? +c.maxCars : 8,
+      maxKmh: KMH_CHOICES.indexOf(+c.maxKmh) >= 0 ? +c.maxKmh : 160,
+      maxSize: SIZE_CHOICES.indexOf(c.maxSize) >= 0 ? c.maxSize : 'XL',
       brushCells: normCells(c.brushCells),
       brushHits: Math.round(clamp(c.brushHits, 0, BRUSH_HITS, 0)),
       // 兼容旧版全局倍率存档字段，读入后不再生效。
@@ -54,7 +57,8 @@
   }
   load();
 
-  function mapId() { return (CM.game && CM.game.mapId) || CM.mapId || 'gz'; }
+  function mapId() { return CM.mapId || (CM.game && CM.game.mapId) || 'gz'; }
+  function applyOptions() { try { if (CM.CheatOptions) CM.CheatOptions.apply(); } catch (e) {} }
   function cfg(id) { id = id || mapId(); return all[id] || (all[id] = norm(null)); }
   function active() { return cfg(); }
 
@@ -148,6 +152,7 @@
       var g = yield* restore(s, sync);
       try {
         if (s && s.communityCheats) { all[g.mapId || 'gz'] = norm(s.communityCheats); persist(); }
+        applyOptions();
         var v = sat(); if (v != null && g.econ) g.econ.sat = v;
         // 读档后按刷点重建正式交通模型（正常帧循环会接手，暂停时也不会堵住序列化）。
         if (Object.keys(cells()).length) g._settlementTrafficNeedsRebuild = true;
@@ -200,7 +205,11 @@
     else if (field === 'commerce') c.commerce = clamp(value, 0.1, 10, 1);
     else if (field === 'sat') c.sat = value == null ? null : clamp(value, 0, 100, null);
     else if (field === 'unlocked') c.unlocked = !!value;
+    else if (field === 'maxCars') c.maxCars = CAR_CHOICES.indexOf(+value) >= 0 ? +value : 8;
+    else if (field === 'maxKmh') c.maxKmh = KMH_CHOICES.indexOf(+value) >= 0 ? +value : 160;
+    else if (field === 'maxSize') c.maxSize = SIZE_CHOICES.indexOf(value) >= 0 ? value : 'XL';
     persist();
+    if (field === 'maxCars' || field === 'maxKmh' || field === 'maxSize') applyOptions();
     if (field === 'flow') applyLiveRatio(c.flow / old);
     if (field === 'sat' && c.sat != null && CM.game && CM.game.econ) {
       CM.game.econ.sat = c.sat;
@@ -314,11 +323,17 @@
       }),
       c.sat == null ? null : slider('满意度', 0, 100, 1, c.sat, function (v) { set('sat', v, { silent: true }); }, function () { saveSoon(); }),
       note('满意度范围 0–100；锁定后每月结算保持设定值。'),
+      title('扩展选项'),
+      seg('最大编组', CAR_CHOICES.map(function (v) { return [v, v + ' 节']; }), function () { return c.maxCars; }, function (v) { set('maxCars', v); if (CM.ui && CM.ui.opsApp) CM.ui.opsApp.refresh(); }),
+      seg('最快时速', KMH_CHOICES.map(function (v) { return [v, v + ' km/h']; }), function () { return c.maxKmh; }, function (v) { set('maxKmh', v); if (CM.ui && CM.ui.opsApp) CM.ui.opsApp.refresh(); }),
+      seg('站点大小', [['XL', '超大'], ['XXL', '特大'], ['MAX', '极大']], function () { return c.maxSize; }, function (v) { set('maxSize', v); if (CM.ui && CM.ui.opsApp) CM.ui.opsApp.refresh(); }),
+      note('特大站厅进出站与换乘能力为超大的 3 倍、极大为 100 倍；新增编组、时速与站厅档位在建设工具、车站/线路管理与购车界面同时显示，只对本存档生效。'),
       title('刷'),
       note('在 dock 栏点「刷」进入刷模式，再点地图任意位置，把当地人口、岗位与通勤需求翻倍；单处最高 ' + BRUSH_CAP + 'x，本图最多 ' + BRUSH_HITS + ' 次，效果随存档保留。'),
       h('div', { class: 'cm-cheat-actions' },
         h('button', { class: 'btn sm', type: 'button', onclick: function () {
           set('flow', 1); set('commerce', 1); set('sat', null);
+          set('maxCars', 8); set('maxKmh', 160); set('maxSize', 'XL');
           if (CM.ui && CM.ui.opsApp) CM.ui.opsApp.refresh();
         } }, '恢复默认'),
         h('button', { class: 'btn sm', type: 'button', onclick: function () { clearBrush(); toast('已清除本图刷点'); if (CM.ui && CM.ui.opsApp) CM.ui.opsApp.refresh(); } }, '清除本图刷点'))));
@@ -396,5 +411,7 @@
     brushCells: function () { return cells(); },
     brushHits: function () { return cfg().brushHits; },
     cap: BRUSH_CAP, hitsCap: BRUSH_HITS,
+    carChoices: CAR_CHOICES, kmhChoices: KMH_CHOICES, sizeChoices: SIZE_CHOICES,
+    applyOptions: applyOptions,
   };
 })(window.CM);

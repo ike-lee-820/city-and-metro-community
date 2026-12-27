@@ -222,6 +222,31 @@ else {
           if (num) { num.value = '777'; num.dispatchEvent(new Event('change', { bubbles: true })); }
           out.edited = CMOD.customs(map)[0][Object.keys(def).find(k => typeof def[k] === 'number' && def[k] === 777) || 'cap'];
         }
+        // 金手指扩展选项：最大编组 / 最快时速 / 站点大小，管理与建设界面都显示新选项
+        CM.Cheats.set('maxCars', 32); CM.Cheats.set('maxKmh', 300); CM.Cheats.set('maxSize', 'MAX');
+        const EX = CM.CheatOptions, C = CM.CFG, MM = CM.Metro;
+        out.exCfg = CM.Cheats.config();
+        out.exTables = {
+          cars: C.metro.carsBySize.L, capMax: C.metro.stationCap.MAX, capXXL: C.metro.stationCap.XXL,
+          grades: C.metro.speedGrades.map(x => x.kmh), sizes: MM.sizeList(CM.game.clock.y),
+          costMax: C.cost.station.underground.MAX, opsXXL: C.ops.stationDaily.XXL,
+          open300: CM.Fleet.speedOpen(CM.game.mapId, CM.game.clock.y, 300, 'metro').ok,
+          lineKmh: MM.lineKmh({ speed: 300 }), defPl: MM.defPl('MAX'),
+        };
+        const sc = CM.ui.sizeCards({ type: 'underground', cur: 'XL', pl: 'L', onPick: function () {} });
+        out.exManageSizes = [...sc.querySelectorAll('.size-card b')].map(x => x.textContent);
+        const pc = CM.ui.platCards({ net: CM.game.net, sid: Object.keys(CM.game.net.stations)[0], type: 'underground', size: 'XL', cur: 'L', onPick: function () {} });
+        out.exManagePlat = [...pc.querySelectorAll('.size-card b')].map(x => x.textContent);
+        const lid0 = MM.newLine(CM.game.net);
+        try { out.exManageSpeed = [...CM.ui.lineSpeedBlock(lid0).querySelectorAll('button')].map(x => x.textContent.trim()); } catch (e) { out.exManageSpeed = []; }
+        CM.ui.tools.setTool('line'); CM.ui.renderToolOpts();
+        const grp = k => [...document.querySelectorAll('#toolopts .to-grp')].find(g => g.querySelector('.to-k')?.textContent === k);
+        out.exBuildSizes = [...(grp('新站')?.querySelectorAll('button') || [])].map(x => x.textContent.trim());
+        out.exBuildPlat = [...(grp('站台')?.querySelectorAll('button') || [])].map(x => x.textContent.trim());
+        out.exBuildSpeed = [...(grp('速度')?.querySelectorAll('button') || [])].map(x => x.textContent.trim());
+        CM.ui.showTrainShop(null, null, '车辆段', 32);
+        out.exShopCars = [...document.querySelectorAll('#screen .fo-buy .seg-ctl.sm button')].map(x => x.textContent.trim());
+        CM.ui.closeScreen();
         // 开局 / 车型改动可能撞上正在进行的月度结算，等结算提交后再序列化与保存
         let s = null, sv = null;
         for (let i = 0; i < 12; i++) {
@@ -231,6 +256,7 @@ else {
           if (sv && sv.ok) break;
         }
         out.inSave = !!s && !!s.communityCheats && !!s.communityCheatModels && !!s.communityCheatModels.custom;
+        out.exInSave = !!s && !!s.communityCheats && s.communityCheats.maxCars === 32 && s.communityCheats.maxKmh === 300 && s.communityCheats.maxSize === 'MAX';
         out.saved = !!(sv && sv.ok); out.saveError = sv && sv.error || '';
         if (sv && sv.ok) { const slot = CM.Save.slotInfo(sv.slotId); out.slotStore = slot && slot.store; }
         if (CM.ui.opsApp) CM.ui.opsApp.close(null, true);
@@ -241,13 +267,25 @@ else {
       if (Math.abs(ch.fareRatio - 2) > 1e-6 || Math.abs(ch.metroRatio - 2) > 1e-6) throw Error('客流量倍率未带动票款/客流：' + JSON.stringify(ch));
       if (Math.abs(ch.share[0] - ch.share[1]) > 1e-9) throw Error('分担率不应随倍率漂移');
       if (Math.abs(ch.sat - 88) > 0.001) throw Error('满意度锁定失败：' + ch.sat);
+      const t = ch.exTables || {}, ex = ch.exCfg || {};
+      if (ex.maxCars !== 32 || ex.maxKmh !== 300 || ex.maxSize !== 'MAX') throw Error('扩展选项配置未生效：' + JSON.stringify(ex));
+      if (t.cars !== 32 || t.capMax !== 14000000 || t.capXXL !== 420000 || !t.costMax || !t.opsXXL ||
+        t.grades.indexOf(300) < 0 || t.sizes.indexOf('MAX') < 0 || !t.open300 || t.lineKmh !== 300 || t.defPl !== 'L')
+        throw Error('扩展选项数据表异常：' + JSON.stringify(t));
+      if (!ch.exManageSizes.includes('特大型') || !ch.exManageSizes.includes('极大型') ||
+        !ch.exManagePlat.includes('32 节') || !ch.exManageSpeed.includes('300'))
+        throw Error('管理界面未显示新选项：' + JSON.stringify({ sizes: ch.exManageSizes, plat: ch.exManagePlat, speed: ch.exManageSpeed }));
+      if (!ch.exBuildSizes.includes('极大') || !ch.exBuildPlat.includes('32 节') || !ch.exBuildSpeed.includes('300'))
+        throw Error('建设界面未显示新选项：' + JSON.stringify({ sizes: ch.exBuildSizes, plat: ch.exBuildPlat, speed: ch.exBuildSpeed }));
+      if (!ch.exShopCars.includes('32 节')) throw Error('购车界面未显示大编组：' + JSON.stringify(ch.exShopCars));
+      if (!ch.exInSave) throw Error('扩展选项未写入存档');
       if (!ch.unlockedInList || !ch.custom || !ch.customRuntime) throw Error('车型解锁/复制失败：' + JSON.stringify(ch));
       if (!ch.inSave || !ch.saved) throw Error('存档字段或保存失败：' + JSON.stringify(ch));
       if (cfg.device === 'desktop' && ch.slotStore !== 'native') throw Error('桌面存档未写入用户文件夹：' + ch.slotStore);
       if (errors.length) throw Error('页面异常：' + errors.join('; '));
-      console.log('PASS ' + cfg.device + '：23地图离线、' + r.city + '开局、刷模式点击翻倍/2D/金手指/车型修改、存档后端=' + r.backend);
+      console.log('PASS ' + cfg.device + '：23地图离线、' + r.city + '开局、刷模式点击翻倍/2D/金手指扩展选项/车型修改、存档后端=' + r.backend);
       await page.close();
     }
   } finally { await browser.close(); server.close(); }
-  console.log('PASS 社区功能：用户文件夹存档、全地图离线、2D 切换、刷模式点击翻倍与封顶、五击金手指、倍率联动、车型解锁/复制/改数值');
+  console.log('PASS 社区功能：用户文件夹存档、全地图离线、2D 切换、刷模式点击翻倍与封顶、五击金手指、扩展选项在建设与管理界面、倍率联动、车型解锁/复制/改数值');
 }
