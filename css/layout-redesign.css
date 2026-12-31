@@ -46,7 +46,7 @@
 :root[data-device="phone"] {
   --lay-gap: 8px;
   --lay-bar-h: 52px;
-  --lay-top-h: 138px;   /* 手机顶栏三行：城市/时间行 + 操作行 + 可横向滚动的指标行 */
+  --lay-top-h: 148px;   /* 手机顶栏三行：城市/时间行 + 操作行 + 可横向滚动的指标行（v3.8 紧凑簇高 46px × 3 + 间隙） */
   --lay-nav-h: 62px;
   --lay-top-top: calc(6px + env(safe-area-inset-top, 0px));
   --lay-top-left: 8px;
@@ -319,7 +319,10 @@
   left: 8px !important;
   right: 8px !important;
   width: var(--lay-nav-width) !important;
-  transform: none;
+  /* 3.8 的 map-shell 紧凑布局会用 translateX(-50%) 二次居中，把底部导航推到屏外。 */
+  display: flex !important;
+  grid-template-columns: none !important;
+  transform: none !important;
   min-height: var(--lay-nav-h);
   padding: 5px 4px;
   gap: 2px;
@@ -329,7 +332,7 @@
   box-shadow: var(--md-elev-3);
   justify-content: space-around;
 }
-:root[data-device="phone"] #toolbar.hidden { transform: translateY(16px); }
+:root[data-device="phone"] #toolbar.hidden { transform: translateY(16px) !important; }
 :root[data-device="phone"] #toolbar .tbtn { flex: 1 1 0; min-width: 0; min-height: 48px; border-radius: var(--md-shape-full); }
 :root[data-device="phone"] #toolbar .cm-fab { flex: 1 1 0; width: 100% !important; height: 48px !important; }
 :root[data-device="phone"] #toolbar .tb-short { display: none; }
@@ -443,4 +446,73 @@
 #rightPanel .p-body, #legendCard .lc-body, .cm-panel .cm-body { overscroll-behavior: contain; }
 @media (prefers-reduced-motion: reduce) {
   #hudTop, #dock, #legendCard, #rightPanel, #toolbar, #buildStack, #feed, .cm-panel { transition-duration: 1ms !important; }
+}
+
+/* ------------------------------------------------------------------
+   覆盖上游 v3.8 map-shell 的手机紧凑布局（:root.map-compact #app #hudTop 等）
+   社区版手机档坚持三行独立 MD3 app bar：每行全宽、横向滚动、互不叠压。
+   上游的 grid / order / max-width / flex 限额会让三个簇挤在同一行并互相遮挡，
+   因此这里用同等级特异性 + !important 把三行拓扑固定下来。
+   ------------------------------------------------------------------ */
+:root[data-device="phone"] #app #hudTop {
+  display: flex !important;
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  gap: 5px !important;
+  align-items: stretch !important;
+  justify-content: center !important;
+  pointer-events: auto !important;
+  height: var(--lay-top-h) !important;
+  min-height: var(--lay-top-h) !important;
+  max-width: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+:root[data-device="phone"] #app #hudTop .cluster.citybar,
+:root[data-device="phone"] #app #hudTop .cluster.metrics,
+:root[data-device="phone"] #app #hudTop .cluster.actions {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: 46px !important;
+  min-height: 46px !important;
+  flex: none !important;
+  order: 0 !important;
+  display: flex !important;
+  flex-flow: row nowrap !important;
+  gap: 5px !important;
+  padding: 2px 5px !important;
+  margin: 0 !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scrollbar-width: none;
+  pointer-events: auto !important;
+  border-radius: var(--md-shape-full) !important;
+}
+:root[data-device="phone"] #app #hudTop .cluster.actions { justify-content: flex-end !important; }
+:root[data-device="phone"] #app #hudTop .cluster.metrics { justify-content: flex-start !important; }
+:root[data-device="phone"] #app #hudTop .cluster > * { flex: none !important; min-width: 0 !important; }
+:root[data-device="phone"] #app #hudTop .cluster.citybar {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  grid-template: none !important;
+  align-items: center !important;
+}
+:root[data-device="phone"] #app #hudTop .cluster.citybar > * {
+  grid-column: auto !important; grid-row: auto !important;
+  justify-self: auto !important; align-self: center !important;
+  margin-left: 0 !important;
+}
+:root[data-device="phone"] #app #hudTop .cluster.citybar .speed { margin-left: auto !important; }
+
+/* 320–360 宽的极窄屏：3.8 新增按钮后 dock 一行放不下会被横向裁切，收紧间距让全部控件可点。 */
+@media (max-width: 360px) {
+  :root[data-device="phone"] #app #dock { gap: 2px !important; padding: 3px !important; }
+  :root[data-device="phone"] #app #dock .dockbtn,
+  :root[data-device="phone"] #app #dock #zoomCtl .compass {
+    width: 36px !important; min-width: 36px !important;
+  }
+  :root[data-device="phone"] .cm-brush-btn,
+  :root[data-device="phone"] .cm-view2d-btn { padding: 0 2px !important; }
 }

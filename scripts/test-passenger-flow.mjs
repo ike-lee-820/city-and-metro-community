@@ -33,6 +33,12 @@ function check(m) {
   const {daily, dailyWk, dailyWe, stDaily, stDailyWk, stDailyWe, net} = m;
   for (const [d, station] of [[daily, stDaily], [dailyWk, stDailyWk], [dailyWe, stDailyWe]]) {
     close(d.metro + d.car, d.trips, '总出行量');
+    close(sum(d.mode),d.car,'五类非地铁出行');
+    for(let i=0;i<net.N;i++) {
+      assert.ok(Number.isFinite(station.extra[i]) && station.extra[i]>=0);
+      for(const [k,n] of [['mode',4],['purpose',6],['from',64],['to',64]])
+        close(sum(station[k].subarray(i*n,(i+1)*n)),station.inn[i],'站点进站构成 '+k);
+    }
     close(d.metroTime + d.carTime, d.timeSum, '出行时间');
     close(sum(station.inn), d.metro, '进站');
     close(sum(station.out), d.metro, '出站');
@@ -49,11 +55,39 @@ function check(m) {
   for (const dt of ['wd', 'we']) for (const p of m.ctxs[dt].per) {
     const s = p.stats;
     close(s.metro + s.car, s.trips, '分时总量');
+    close(sum(p.mode),s.car,'时段分流');
+    close(sum(p.homeTrips),s.trips-s.tHB,'居民出行不含外部枢纽客流');
+    close(sum(p.homeMetro),s.metro-s.mHB,'居民地铁出行');
+    close(sum(p.homeWorkMetro),s.mHW,'居民地铁通勤');
+    close(sum(p.zCW),s.commTrips,'通勤人次');
+    close(sum(p.zCT),s.commTime,'通勤分钟');
+    for(let z=0;z<m.Z;z++){
+      const a=p.zMode.subarray(5*z,5*z+5);
+      close(sum(a)+p.zMetro[z],p.zTrips[z],'分区方式');
+      assert.ok(p.zCarPotential[z]>=0 && p.zCarPotential[z]<=a[3]+.01);
+      assert.ok(p.homeMetro[z]<=p.homeTrips[z]+.01 && p.homeWorkMetro[z]<=p.homeMetro[z]+.01);
+      let jobs=0;
+      for(let k=m.od.start[z];k<m.od.start[z+1];k++)jobs+=m.zJobs[m.od.dest[k]]||0;
+      assert.ok(p.zAccess[z]<=jobs+1,'同一岗位不能按去返程重复计算');
+      assert.ok(p.zGap[z]>=0 && p.zGap[z]<=a[2]+a[3]+.02);
+    }
     for (const key of ['stIn', 'stOut', 'zMetro', 'desMetro']) close(sum(p[key]), s.metro, key);
     close(sum(p.desTot), s.trips, '客流图总量');
     const origins = new Float64Array(m.B);
     p.zMetro.forEach((v, z) => { origins[m.zoneBlock[z]] += v; });
-    origins.forEach((v, i) => close(sum(p.desMetro.subarray(i * m.B, (i + 1) * m.B)), v, '出发地客流'));
+    const rows = p.destRows;
+    assert.equal(rows.start[m.B], p.desTot.length);
+    assert.equal(rows.index.length, p.skimLay.n);
+    origins.forEach((v, i) => {
+      const first = rows.start[i], end = rows.start[i+1];
+      close(sum(p.desMetro.subarray(first, end)), v, '出发地客流');
+      for(let k=first;k<end;k++) assert.ok(rows.dest[k]<m.B && (k===first || rows.dest[k-1]<rows.dest[k]));
+    });
+    for(let i=0;i<m.Z;i++)for(let k=p.skimLay.start[i];k<p.skimLay.start[i+1];k++){
+      const pos=rows.index[k], a=m.zoneBlock[i];
+      assert.ok(pos>=rows.start[a] && pos<rows.start[a+1]);
+      assert.equal(rows.dest[pos], m.zoneBlock[p.skimLay.dest[k]]);
+    }
     p.desMetro.forEach((v, i) => assert.ok(v >= 0 && v <= p.desTot[i] + 1e-4));
     close(sum(p.stBoard), s.metro + sum(p.stXfer), '分时上车');
     close(sum(p.stPlat), 2 * sum(p.stBoard), '站台上下车');
@@ -63,6 +97,10 @@ function check(m) {
     close(s.metroPkm, pkm, '客公里');
     for (const k of ['stIn', 'stOut', 'stXfer', 'load']) assert.ok(p[k].every(v => Number.isFinite(v) && v >= 0));
     p.fInM.forEach((v, i) => close(v, sum(p.fPM.subarray(i * 6, i * 6 + 6)), '设施目的明细'));
+    p.fInM.forEach((v,i)=>{
+      const e=.1+p.fIn[i]*.0001;
+      assert.ok(p.fAccess[2*i]>=v-e && p.fAccess[2*i]<=p.fIn[i]+e && p.fAccess[2*i+1]<=p.fIn[i]+e);
+    });
   }
   close(m.stFlowAt(0, m.weights(120), 'stIn'), 0, '停运时段');
 }
@@ -146,6 +184,20 @@ console.log('PASS pending and archived line relief, mixed network/ridership obje
 game.tasks = before; game.tutorial = true;
 check(m);
 assert.ok(sum(m.stDaily.xfer) > 0);
+// 由住宅出发的需求表单独计算居民通勤，防止总量正确但返程错归工作地。
+for (const [period, raw] of m.ctxs.wd.per.entries()) {
+  const purpose=['hw','sc','sh','md','lz'], split=C.CFG.trips.split.wd;
+  const rate=side=>purpose.map(key=>split[key][side][period]/m.pHours[period]);
+  const hours=C.Mobility.hours(m,m.od,'wd',period,rate('o'),rate('r'));
+  for(let i=0;i<m.Z;i++) {
+    let commuters=0;
+    for(let k=m.od.start[i]; k<m.od.start[i+1]; k++) {
+      const j=m.od.dest[k];
+      commuters+=m.od.t[0][k]*(hours.o[5*j]+hours.r[5*j]);
+    }
+    close(raw.zCW[i],commuters,'居住区 '+i+' 第 '+period+' 时段');
+  }
+}
 const snapshot = JSON.stringify(game.serialize());
 const saved = JSON.parse(snapshot);
 assert.ok(saved.trafficWarm?.stamp && saved.trafficWarm.stamp === C.SIM_STAMP);
@@ -159,6 +211,52 @@ assert.equal(restored.net.stations[firstStop].y,game.net.stations[firstStop].y);
 assert.equal(restored.econ.funds,game.econ.funds);
 assert.equal(restored.model.daily.metro, m.daily.metro);
 check(restored.model);
+const api=C.Mobility;
+assert.ok(api.commute(restored).length>0,'通勤图');
+for(const dt of ['wd','we','avg'])for(const st of restored.compiled.stations) {
+  const d=api.station(restored,st.id,dt);
+  assert.ok(d.potential>=d.inn && d.adoption>=.67 && d.adoption<=1);
+  for(const k of ['from','to']) close(sum(d[k].map(x=>x.count)),d.inn,'车站地图 '+k);
+}
+for(const dt of ['wd','we']){
+  const m=restored.model;
+  for(let z=0;z<m.Z;z++){
+    const d=api.zone(restored,z,dt);
+    close(sum(d.mode)+d.metro,d.trips,'小区日出行');
+    assert.ok(d.gap>=0 && d.gap<=d.mode[2]+d.mode[3]+.1);
+  }
+  const cfg=C.CFG.trips, wm=dt==='we'?m.weekendMult(m.year):[1,1,1,1,1];
+  const hours=m.pHours.map((h,p)=>{
+    const values=k=>['hw','sc','sh','md','lz'].map((q,i)=>cfg.split[dt][q][k][p]*wm[i]/h);
+    return api.hours(m,m.od,dt,p,values('o'),values('r'));
+  });
+  for(const k of ['o','r'])for(let j=0;j<hours[0][k].length;j++)
+    close(sum(hours.map((a,p)=>a[k][j]*m.pHours[p])),wm[j%5],'分时去返程系数');
+}
+assert.ok(restored.net.stations[firstStop].serviceSince,'孤站接通时记录首个运营月');
+for(const [age,share] of [[0,.78],[.5,.88],[1,.96],[2,1],[3,1]])
+  close(api.adopt(restored.model,restored.model.net,()=>age)[0],share,'新站客流培育');
+assert.ok(api.rampAt(0,1,1)>.78);
+close(api.rampAt(0,0,0),.68,'旧档培育起点');
+const trial=JSON.parse(snapshot);
+trial.traffic={v:C.CFG.TRAFFIC_MODEL-1};
+const migrated=C.Game.restore(trial);
+assert.equal(migrated.traffic.v,C.CFG.TRAFFIC_MODEL);
+assert.equal(migrated.econ.funds,game.econ.funds);
+assert.deepEqual(JSON.parse(JSON.stringify(migrated.history)),trial.history);
+assert.equal(migrated.traffic.rampMonth,migrated.ym());
+assert.ok(migrated.model.od.rebalance>=0 && migrated.model.od.rebalance<=.25);
+const reloaded=C.Game.restore(JSON.parse(JSON.stringify(migrated.serialize())));
+assert.equal(reloaded.traffic.rampMonth,migrated.traffic.rampMonth);
+assert.equal(reloaded.model.od.rebalance,migrated.model.od.rebalance);
+check(reloaded.model);
+for(let d=0;d<5;d++)close(api.balance({year:(migrated.ym()+d)/12,rampMonth:migrated.ym()}),Math.min(1,(d+1)/4),'旧档三次月结');
+const gain=(km,time,service,site,outer=0)=>C.Model.railPreference(km,time,5,3,3,service,0,1,.1,outer,site,1);
+assert.ok(gain(11,23,1,2)>gain(11,23,1,0) && gain(11,23,1,0,1)>gain(11,23,1,0));
+assert.ok(gain(11,23,1,0)>gain(11,80,1,0));
+assert.equal(gain(1,10,1,2),0);
+assert.equal(gain(11,23,0,2),0);
+console.log('PASS 出行方式、时段、来源去向、接驳、潜力和首个运营月');
 
 const F = C.Fleet;
 F.ensure(game);
@@ -182,6 +280,27 @@ check(m);
 assert.equal(m.daily.metro, 0);
 assert.equal(m.daily.fare, 0);
 assert.equal(m.daily.metroPkm, 0);
+for(const dt of ['wd','we'])for(const period of m.ctxs[dt].per)assert.equal(sum(period.zCarPotential),0);
+const down=C.Development.snapshot(game);
+assert.equal(sum(down.comp.serviced),0);
+assert.equal(sum(down.zCov),0);
+for(const route of game.compiled.routes) F.setMode(game,route.lineId,'auto');
+const up=C.Development.snapshot(game);
+assert.ok(sum(up.comp.serviced)>0 && sum(up.zCov)>0,'复运后不依赖改线刷新任务');
+{
+  const city={version:0,region:[0,1,0,1],regions:[{id:11},{id:12}],pop:[10,90,50,0]};
+  const model={Z:2,zoneCells:[[0,1],[2,3]],facData:()=>({trips:[100,100],metro:[0,100],homeTrips:[100,50],homeMetro:[100,0]})};
+  const share=()=>C.Tasks.partValue({type:'regionShare',regions:['11']},{city,model});
+  close(share(),10/60,'片区按居民数分摊，排除来访返程');
+  city.version++;city.pop[0]=90;
+  close(share(),.5,'人口变化刷新权重');
+  city.version++;city.pop.fill(0);
+  assert.equal(share(),null);
+  const acc={stationCells:[[0,1],[1]],zl:[[{s:0},{s:1}]],zCov:new Float32Array([1])};
+  const partial=C.Model.prototype.serviceCoverage.call({Z:1,city:{N:2,pop:[80,20],jobs:[0,0]},zoneCells:[[0,1]]},acc,[0,1]);
+  close(partial.zCov[0],.2,'部分停运只保留仍可到达的重叠步行圈');
+}
+console.log('PASS 居住地统计、岗位去重、停运与复运覆盖');
 
 const first = restored.compiled.stations[0].id;
 restored.edit(n => { M.removeStation(n, first); });
@@ -212,6 +331,21 @@ for (const stale of [true, false]) {
   assert.deepEqual(JSON.parse(JSON.stringify(next.history)), raw.history);
   check(next.model);
 }
+const months=[];
+const syncDemand=reloaded.model.refreshCityGen;
+reloaded.model.refreshCityGen=function*(...args){
+  yield* syncDemand.apply(this,args);
+  months.push(this.od.rebalance);
+};
+assert.ok(reloaded.startJump(3));
+for(const step of reloaded.jumping.gen)if(step===C.SIM_WAIT)await new Promise(r=>setTimeout(r,1));
+reloaded.jumping=null;
+assert.deepEqual(months,[.5,.75,1],'旧存档跳月时按月过渡');
+check(reloaded.model);
+const steady=C.Game.restore(JSON.parse(JSON.stringify(reloaded.serialize())));
+assert.equal(steady.model.od.rebalance,1);
+assert.equal(steady.model.daily.metro,reloaded.model.daily.metro);
+console.log('PASS 改版前三次月结、连续快进、再读档与客流恢复');
 const quarter = C.Game.restore(JSON.parse(snapshot));
 const month = quarter.ym();
 assert.ok(quarter.startJump(3));

@@ -116,7 +116,8 @@
     var us = Econ.prototype.updateSatisfaction;
     Econ.prototype.updateSatisfaction = function () {
       var r = us.apply(this, arguments), v = sat();
-      if (v != null) { this.sat = v; this.satFactors = { base: v, factors: [], target: v, basis: 'community', protected: false }; }
+      // 3.8 起 sat 是只读访问器，必须通过受控写入口改月结满意度（否则只会把余额标记为 blocked）。
+      if (v != null && this.setCommunitySat) this.setCommunitySat(v);
       return r;
     };
   }
@@ -153,7 +154,7 @@
       try {
         if (s && s.communityCheats) { all[g.mapId || 'gz'] = norm(s.communityCheats); persist(); }
         applyOptions();
-        var v = sat(); if (v != null && g.econ) g.econ.sat = v;
+        var v = sat(); if (v != null && g.econ && g.econ.setCommunitySat) g.econ.setCommunitySat(v);
         // 读档后按刷点重建正式交通模型（正常帧循环会接手，暂停时也不会堵住序列化）。
         if (Object.keys(cells()).length) g._settlementTrafficNeedsRebuild = true;
       } catch (e) {}
@@ -211,9 +212,8 @@
     persist();
     if (field === 'maxCars' || field === 'maxKmh' || field === 'maxSize') applyOptions();
     if (field === 'flow') applyLiveRatio(c.flow / old);
-    if (field === 'sat' && c.sat != null && CM.game && CM.game.econ) {
-      CM.game.econ.sat = c.sat;
-      CM.game.econ.satFactors = { base: c.sat, factors: [], target: c.sat, basis: 'community', protected: false };
+    if (field === 'sat' && c.sat != null && CM.game && CM.game.econ && CM.game.econ.setCommunitySat) {
+      CM.game.econ.setCommunitySat(c.sat);
       try { if (CM.ui) CM.ui.updateTop(); } catch (e) {}
     }
     if (!opts.silent) saveSoon();

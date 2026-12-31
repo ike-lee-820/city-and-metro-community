@@ -1,13 +1,13 @@
 'use strict';
 /* 社区改版 · 本地资源运行时
-   原版的 21 张城市地理数据、英译词典、分块索引、模型与图片都随包发布，模拟 / 寻路 / 瓦片全部在
+   原版的 25 张城市地理数据、英译词典、分块索引、模型与图片都随包发布，模拟 / 寻路 / 瓦片全部在
    客户端 Worker 与 WASM 内核中计算。本模块把首次联网读取收敛为「下载到本地一次」，之后完全离线：
    - 网页版：Service Worker + Cache Storage 预缓存 dist 内全部资源，可断点续缓存；
    - APK / EXE：资源已内嵌在安装包，由本地 WebView 服务提供，不发任何外网数据请求。
    云存档是唯一可选的外网连接，且失败时自动降级为本地存档。 */
 (function (CM) {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
-  var KEY = 'cm1.community.offline.v2', CACHE = 'cm-community-v2';
+  var KEY = 'cm1.community.offline.v3', CACHE = 'cm-community-v3';
   var protocol = location.protocol;
   var native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   var embedded = native || /^(file|capacitor|app|electron):$/i.test(protocol);

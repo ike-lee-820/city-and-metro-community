@@ -10,12 +10,21 @@
   var mc = CM.CFG.metro;
   var M = CM.Metro, F = CM.Fleet, UI = CM.UI, Game = CM.Game;
   var SIZES = ['S', 'M', 'L', 'XL', 'XXL', 'MAX'];
-  var BIG = { XXL: 3, MAX: 100 };          // 相对超大站厅的能力 / 造价倍数
+  var BIG = { XXL: 3, MAX: 100 };          // 相对超大站厅的进出站 / 换乘能力倍数
+  // 造价与运营费取温和倍数，避免 100 倍站厅造价高到无法确认建设；能力仍严格按 BIG 放大。
+  var BIG_COST = { XXL: 3, MAX: 10 };
   var CAR_BASE = 8, KMH_BASE = 160;
+  // 追加的站台长度档位：保留原版 S/M/L=4/6/8 节，只往上加档，不改动任何既有档位。
+  var PL_EXTRA = [
+    { id: 'B', cars: 12, costK: 1.5, opsK: 1.5, half: 0.6 },
+    { id: 'C', cars: 16, costK: 2.0, opsK: 2.0, half: 0.76 },
+    { id: 'D', cars: 32, costK: 4.0, opsK: 4.0, half: 1.28 },
+  ];
+  // 新速度档位的曲线要求沿用 160 档，避免半径门槛把线路判成无法建成。
   var EXTRA_GRADES = [
-    { kmh: 200, minR: 1500, warnR: 2300, ops: 1.7, track: 0.75 },
-    { kmh: 250, minR: 1900, warnR: 2900, ops: 1.9, track: 0.9 },
-    { kmh: 300, minR: 2300, warnR: 3500, ops: 2.1, track: 1.05 },
+    { kmh: 200, minR: 1200, warnR: 1800, ops: 1.7, track: 0.75 },
+    { kmh: 250, minR: 1200, warnR: 1800, ops: 1.9, track: 0.9 },
+    { kmh: 300, minR: 1200, warnR: 1800, ops: 2.1, track: 1.05 },
   ];
   var TYPES = ['underground', 'surface', 'elevated'];
   var BASE = {
@@ -40,56 +49,115 @@
     if (!sy) continue;
     for (var k in sy) {
       var o = sy[k];
-      if (o && typeof o === 'object' && o.carsBySize) SYS_BASE.push({ o: o, cars: Object.assign({}, o.carsBySize), maxKmh: o.maxKmh });
+      if (o && typeof o === 'object' && o.carsBySize) SYS_BASE.push({ o: o, cars: Object.assign({}, o.carsBySize),
+        maxKmh: o.maxKmh, speedGrades: Array.isArray(o.speedGrades) ? o.speedGrades.slice() : null });
     }
   }
+  // 车型的原值：金手指把全部车型的编组上限与最高时速一并抬高，默认配置下原样还原。
+  var MODEL_BASE = new Map((F && F.MODELS || []).map(function (m) { return [m, { max: m.max, kmh: m.kmh }]; }));
+  var PLAT_HALF_BASE = M ? Object.assign({}, M.PLAT_HALF) : {};
+  var PL_LIST_BASE = M ? M.PL_LIST.slice() : ['S', 'M', 'L'];
   function conf() { return CM.Cheats ? CM.Cheats.config() : null; }
   function opts() {
     var c = conf();
     return { maxCars: c ? c.maxCars : CAR_BASE, maxKmh: c ? c.maxKmh : KMH_BASE, maxSize: c ? c.maxSize : 'XL' };
   }
-  function scaleCars(base, f) { var o = {}; for (var k in base) o[k] = Math.max(1, Math.round(base[k] * f)); return o; }
+  function extras(c) { return PL_EXTRA.filter(function (p) { return p.cars <= c.maxCars; }); }
   function isBig(sz) { return sz === 'XXL' || sz === 'MAX'; }
+  function extraPl(pl) { for (var p of PL_EXTRA) if (p.id === pl) return p; return null; }
 
   function apply() {
     var c = opts(), COST = CM.CFG.cost, OPS = CM.CFG.ops;
-    var bc = baseStation(COST), bd = baseDaily(OPS);
+    var bc = baseStation(COST), bd = baseDaily(OPS), ex = extras(c);
     var sizes = SIZES.slice(0, SIZES.indexOf(c.maxSize) + 1);
     mc.sizeName = Object.assign({}, BASE.sizeName, { XXL: '特大型', MAX: '极大型' });
+    // 站厅：能力严格按 3 / 100 倍，造价与运营费按温和倍数（能力不变，钱够花）。
     for (var key of ['stationCap', 'xferCap']) {
       mc[key] = Object.assign({}, BASE[key]);
       for (var s of sizes) if (isBig(s)) mc[key][s] = BASE[key].XL * BIG[s];
     }
     OPS.stationDaily = Object.assign({}, bd);
-    for (var s2 of sizes) if (isBig(s2)) OPS.stationDaily[s2] = (bd.XL != null ? bd.XL : bd.L * 1.7) * BIG[s2];
+    var xlOps = bd.XL != null ? bd.XL : (bd.L || 4.5) * 1.7, lOps = bd.L || 4.5;
+    for (var s2 of sizes) if (isBig(s2)) OPS.stationDaily[s2] = xlOps * BIG_COST[s2];
     for (var t of TYPES) {
       var cs = COST.station[t] = Object.assign({}, bc[t]);
       if (cs.XL == null) cs.XL = Math.round(cs.L * 1.6);
-      for (var s3 of sizes) if (isBig(s3)) cs[s3] = cs.XL * BIG[s3];
+      for (var s3 of sizes) if (isBig(s3)) cs[s3] = cs.XL * BIG_COST[s3];
+      for (var p of ex) cs[p.id] = cs.L * p.costK;   // 新站台档位的造价
     }
-    mc.carsBySize = scaleCars(BASE.carsBySize, c.maxCars / CAR_BASE);
+    for (var p2 of ex) OPS.stationDaily[p2.id] = lOps * p2.opsK;
+    // 编组：保留 4/6/8 节，追加 12/16/32 节档位。
+    mc.carsBySize = Object.assign({}, BASE.carsBySize);
+    for (var p3 of ex) mc.carsBySize[p3.id] = p3.cars;
+    if (M) {
+      M.PL_LIST = PL_LIST_BASE.concat(ex.map(function (p) { return p.id; }));
+      for (var k in PLAT_HALF_BASE) M.PLAT_HALF[k] = PLAT_HALF_BASE[k];
+      for (var p4 of ex) M.PLAT_HALF[p4.id] = p4.half;
+      for (var p5 of PL_EXTRA) if (!extraPl(p5.id) || ex.indexOf(p5) < 0) delete M.PLAT_HALF[p5.id];
+    }
     mc.speedGrades = BASE.speedGrades.concat(EXTRA_GRADES.filter(function (x) { return x.kmh <= c.maxKmh; }));
     for (var e of SYS_BASE) {
-      e.o.carsBySize = scaleCars(e.cars, c.maxCars / CAR_BASE);
+      e.o.carsBySize = Object.assign({}, e.cars);
+      for (var p6 of ex) e.o.carsBySize[p6.id] = Math.max(1, Math.round((e.cars.L || BASE.carsBySize.L) * p6.cars / CAR_BASE));
       if (e.maxKmh != null) e.o.maxKmh = c.maxKmh > KMH_BASE ? Math.max(e.maxKmh, c.maxKmh) : e.maxKmh;
+      // v3.8 起制式可以带自己的速度表：新档位也要进这张表，否则 M.speedGrades 找不到 300 而退回 80。
+      if (e.speedGrades) e.o.speedGrades = e.speedGrades.concat(EXTRA_GRADES.filter(function (x) { return x.kmh <= c.maxKmh; }));
     }
+    // 所有车型强制支持大编组与高速（含金手指复制出来的自定义车型）：
+    // tooSlow、buyList、autoBuy、draftExtra 全部自然放行。
+    F.MODELS.forEach(function (m) {
+      var b = MODEL_BASE.get(m);
+      if (!b) { b = { max: m.max, kmh: m.kmh }; MODEL_BASE.set(m, b); }
+      m.max = Math.max(b.max || 6, c.maxCars);
+      m.kmh = Math.max(b.kmh || 80, c.maxKmh);
+    });
     try { if (CM.ui && CM.ui.renderToolOpts) CM.ui._toKey = null; } catch (err) {}
   }
   CM.CheatOptions = { apply: apply, sizes: SIZES, grades: EXTRA_GRADES, opts: opts };
 
   // ---------------- 查询函数包装（只做放行与档位映射，不改计算） ----------------
   if (M) {
-    var sizeList = M.sizeList, xlUnlocked = M.xlUnlocked, defPl = M.defPl, platKey = M.platKey, lineKmh = M.lineKmh;
+    var sizeList = M.sizeList, xlUnlocked = M.xlUnlocked, defPl = M.defPl;
+    var platLen = M.platLen, platKey = M.platKey, lineKmh = M.lineKmh;
+    var fullSpeedRadius = M.fullSpeedRadius;
     M.sizeList = function (y, cur) {
       var c = opts(); return c.maxSize !== 'XL' ? SIZES.slice(0, SIZES.indexOf(c.maxSize) + 1) : sizeList(y, cur);
     };
     M.xlUnlocked = function (y) { return opts().maxSize !== 'XL' ? true : xlUnlocked(y); };
     M.defPl = function (size) { return isBig(size) ? 'L' : defPl(size); };
-    M.platKey = function (st) { return st && isBig(st.size) ? 'XL' : platKey(st); };
+    // 新站台档位要能被 platLen 识别，否则 addStation / stationCost 会把它们退回默认档。
+    M.platLen = function (st, lid) { var pl = st && st.pl; return pl && extraPl(pl) && extras(opts()).some(function (p) { return p.id === pl; }) ? pl : platLen.apply(M, arguments); };
+    // 画面站台按超大站最长站台绘制，避免新档位缺少绘制参数造成异常；第二参数 lid 必须透传（v3.8 站台设计）。
+    M.platKey = function (st, lid) { return st && (isBig(st.size) || extraPl(M.platLen(st, lid))) ? 'XL' : platKey.apply(M, arguments); };
     M.lineKmh = function (L) {
       var v = L && L.speed, c = opts();
       return v > KMH_BASE && v <= c.maxKmh ? v : lineKmh(L);
     };
+    // 高速档的限速半径只用于提示与警告：压到 160 档的量级，线路才不会被整条判成限速而建不起来。
+    M.fullSpeedRadius = function (L) {
+      var r = fullSpeedRadius(L);
+      return Math.min(r, Math.round((160 / 3.6) * (160 / 3.6) / (CM.CFG.metro.latAccel || 1) * 1.2));
+    };
+    M.warnRadius = M.fullSpeedRadius;
+  }
+  if (M && M.compile) {
+    // 原版 compile 把交路编组的初值写死为 8 节（let minCars = 8），大站台也只会得到 8 节。
+    // 编译完成后按「沿线实际站台节数」把交路上限提上去，默认配置下不做任何改动。
+    var compile0 = M.compile;
+    function raiseRoute(rt, net) {
+      var c = opts(), n = c.maxCars;
+      for (var sid of rt.stIds) if (net.stations[sid]) n = Math.min(n, M.platCars(net, sid, rt.lineId));
+      if (n > rt.cars) { var SY = M.sysOf(rt.line); rt.cars = n; rt.cap = n * ((SY && SY.carCap) || mc.carCap); }
+    }
+    M.compile = function (net, city) {
+      var C = compile0.apply(M, arguments);
+      if (opts().maxCars > CAR_BASE && C && C.routes) for (var rt of C.routes) raiseRoute(rt, net);
+      return C;
+    };
+    if (M.patternRoute) {
+      var pattern0 = M.patternRoute;
+      M.patternRoute = function (C, line, B, sv, plan) { var rt = pattern0.apply(M, arguments); if (opts().maxCars > CAR_BASE && rt) raiseRoute(rt, C.net); return rt; };
+    }
   }
   if (F) {
     var speedOpen = F.speedOpen, buy = F.buy;

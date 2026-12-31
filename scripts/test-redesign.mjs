@@ -127,7 +127,7 @@ if (!chromium) {
           zoomBtns: document.querySelectorAll('#zoomCtl button').length,
           topPills: document.querySelectorAll('#hudTop .pill').length,
           hud: ['hudTop', 'dock', 'toolbar', 'rightPanel', 'zoomCtl', 'legendCard', 'feed', 'buildStack', 'screen'].filter(id => !document.getElementById(id)),
-          uiFns: ['openPage', 'showSaveManager', 'showMapSelect', 'showStart', 'showSettings', 'toggleLayerPanel', 'toggleToolOptions', 'openNetMap', 'openStats'].filter(k => typeof CM.ui[k] !== 'function'),
+          uiFns: ['openPage', 'showSaveManager', 'showMapSelect', 'showStart', 'showSettings', 'toggleLayerPanel', 'renderToolOpts', 'toggleMetricsMore', 'openNetMap', 'openStats'].filter(k => typeof CM.ui[k] !== 'function'),
         };
       });
 
@@ -145,7 +145,7 @@ if (!chromium) {
       if (r.hud.length) throw Error('HUD 容器缺失：' + r.hud);
       if (r.modules.length) throw Error('玩法模块缺失：' + r.modules);
       if (r.uiFns.length) throw Error('UI 入口函数缺失：' + r.uiFns);
-      if (r.maps < 21) throw Error('地图数据缺失：' + r.maps);
+      if (r.maps < 25) throw Error('地图数据缺失：' + r.maps);
       if (r.tbtns < 10 || r.toolActs.length < 5 || r.dockBtns < 3 || r.zoomBtns < 2 || r.topPills < 3) throw Error('玩法控件缺失：' + JSON.stringify({ tbtns: r.tbtns, tools: r.toolActs, dock: r.dockBtns, zoom: r.zoomBtns, pills: r.topPills }));
       if (r.controls < 20) throw Error('可交互控件过少：' + r.controls);
 

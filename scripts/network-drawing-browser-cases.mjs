@@ -15,18 +15,21 @@ export async function runNetworkDrawingChecks({E,send,until,close,tap,settle}) {
     }
     throw Error('No exposed map area for touch input');
   })()`);
-  const clickWorld=async (x,y,{touch=false,modifiers=0}={})=>{
+  const clickWorld=async (x,y,{touch=false,modifiers=0,preview=false}={})=>{
     if(touch&&await uncover(x,y))await settle();
     const p=await E('(()=>{const R=CM.R,p=R.P('+x+','+y+',R.trackH("underground")),r=R.cv.getBoundingClientRect();'
       +'const x=r.left+p.x,y=r.top+p.y;if(document.elementFromPoint(x,y)!==R.cv)throw Error("Map gesture is covered at "+x+","+y);return{x,y}})()');
     if(touch){
       await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});
+      const name=preview && await E('!CM.game.draft && CM.ui.mapShell.buildName.offsetWidth && CM.ui.mapShell.buildName.textContent');
       await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      return name;
     }else{
       await send('Input.dispatchMouseEvent',{type:'mousePressed',...p,button:'left',buttons:1,clickCount:1,modifiers});
       await send('Input.dispatchMouseEvent',{type:'mouseReleased',...p,button:'left',buttons:0,clickCount:1,modifiers});
     }
   };
+  const fit=async()=>{await settle();await E('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))');};
   const checked=[];
   for(const [width,height,touch,language] of [[1100,800,false,'zh-CN'],[390,844,true,'zh-TW'],[568,320,true,'en']]){
     await send('Emulation.setTouchEmulationEnabled',{enabled:touch});
@@ -72,13 +75,17 @@ export async function runNetworkDrawingChecks({E,send,until,close,tap,settle}) {
     await until('!CM.R.cam.fly');
     await settle();
     if(touch){
-      await tap('#toolopts .to-fold');
-      if(!await E('CM.tools.chain==='+JSON.stringify(loc.start)+'&&CM.ui.toolopts.querySelector(".to-fold").getAttribute("aria-expanded")==="false"&&!CM.ui.toolopts.querySelector("select").getClientRects().length'))
+      await until('CM.ui.mapShell.buildName?.offsetWidth > 0 && CM.ui.mapShell.linePlace?.offsetWidth > 0', 4000);
+      // Wait for a painted, stable frame after the construction panel changes its height.
+      const settings='#mapActions .map-settings';
+      await tap(settings);await fit();
+      if(!await E('CM.tools.chain==='+JSON.stringify(loc.start)+'&&CM.ui.mapShell.options&&CM.ui.toolopts.querySelector("[data-point=virtual]").getClientRects().length'))
+        throw Error('Opening settings did not preserve the line');
+      await tap(settings);await fit();
+      if(!await E('CM.tools.chain==='+JSON.stringify(loc.start)+'&&!CM.ui.mapShell.options&&!CM.ui.toolopts.querySelector("[data-point=virtual]").getClientRects().length'))
         throw Error('Folding construction settings interrupted the line or left options visible');
-      await tap('#toolbar [data-act="tool.line"]');
-      if(!await E('CM.tools.chain==='+JSON.stringify(loc.start)+'&&CM.ui.toolopts.querySelector("select").getClientRects().length'))
-        throw Error('Tapping the active tool did not restore settings and preserve the line');
       await tap('[data-point=bend]');
+      await until('!CM.ui.mapShell.buildName.offsetWidth && !CM.ui.mapShell.linePlace.offsetWidth', 3000);
     }
     await clickWorld(loc.x-1.5,loc.y,touch?{touch}:{modifiers:8});
     if(!await E('CM.tools.bends.length===1&&Object.values(CM.game.draft.net.stations).every(s=>!s.v)')) throw Error('Could not add a bend');
@@ -86,7 +93,9 @@ export async function runNetworkDrawingChecks({E,send,until,close,tap,settle}) {
       await tap('[data-bend-undo]');
       if(!await E('CM.tools.bends.length===0')) throw Error('Touch undo did not remove the pending bend');
       await clickWorld(loc.x-1.5,loc.y,{touch});
-      await tap('[data-point=virtual]');
+      await tap('#mapActions .map-settings');await fit();
+      await tap('[data-point=virtual]');await fit();
+      await tap('#mapActions .map-settings');await fit();
     }
     await clickWorld(loc.x,loc.y,touch?{touch}:{modifiers:2});
     const before=await E('(()=>{const g=CM.game,T=CM.tools,net=g.draft.net,seg=Object.values(net.segments)[0];return{line:seg?.line,id:T.chain,virtual:net.stations[T.chain]?.v,points:seg?.pts.length,can:g.canConfirm().ok,unfinished:seg&&CM.Metro.lineTopo(net,seg.line).virtualEnd}})()');
@@ -151,8 +160,10 @@ export async function runNetworkDrawingChecks({E,send,until,close,tap,settle}) {
       await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...end,id:0},{...peer,id:1}]});
       await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
       if(!await E('!CM.game.draft&&!CM.tools.platDrag&&!CM.tools.ptr'))throw Error('Pinching in construction mode created a station');
-      await clickWorld(loc.x,loc.y,{touch});
+      // A normal touch must show the future station name before release, without creating a draft.
+      const name=await clickWorld(loc.x,loc.y,{touch,preview:true});
       await settle();
+      if(!name || name!==await E('Object.values(CM.game.draft?.net.stations||{})[0]?.name')) throw Error('Touch preview did not match station name');
       if(!await E('Object.keys(CM.game.draft?.net.stations||{}).length===1&&CM.ui.right.classList.contains("closed")'))
         throw Error('A tap should place one station without opening its details');
       await clickWorld(loc.x,loc.y,{touch});

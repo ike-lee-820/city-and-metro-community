@@ -2,9 +2,9 @@
 // 全局参数。PRD 中标注"待确认"的数值在此给出可调整的默认值（DEFAULT），评审确认后只需修改本文件。
 (function (CM) {
   CM.CFG = {
-    GAME_VERSION: '3.6.0',
-    TRAFFIC_MODEL: 9,      // 道路等灯、出行选择、接驳及远郊求解。
-    RULES_REVISION: 31,    // 北京、上海、台北、纽约、巴黎与悉尼扩图。
+    GAME_VERSION: '3.8.0',
+    TRAFFIC_MODEL: 11,    // 设施分级、接驳、分人群选择与新站培育。仅用于存档迁移。
+    RULES_REVISION: 33,    // 交通升级后保护经营及在途目标。
     SAVE_FORMAT: 'city-metro-save',
     SAVE_VERSION: 2,
     SAVE_MIN_VERSION: 2,   // 1.1 起地图改为真实地理，旧版存档的城市数据与之不兼容
@@ -18,11 +18,10 @@
 
     time: {
       secPerHour: 2.5,          // 1× 速度下，现实秒/游戏小时（一天 60 秒）
-      speeds: [1, 3, 8, 24],    // 加速档位；24× 极速档约 13 分钟一个游戏年（含月结）
+      speeds: [1, 3, 8, 0.5],   // 内部档位沿用快捷键 1–4，暂停为 0，界面按实际倍速排列
       visualPerSec: 24,         // 1× 下动态对象的"视觉时间"（游戏秒/现实秒），列车车辆按此运动
-      visualMaxSpeed: 24,       // 车辆、行人和渡轮跟随游戏倍速。
+      visualMaxSpeed: 8,        // 动画与所选倍速一致，不随停运快进加速
       nightFast: 4,             // 地铁停运的 00:00–06:00 时钟按所选速度的 4 倍掠过（设置「游戏」可关闭）
-      peaks: [[420, 540], [1020, 1140]],   // 工作日早晚高峰（分钟）：开启「高峰慢放」时按 1× 运行
     },
 
     // 一天的出行时段（模型分时段计算）
@@ -111,7 +110,11 @@
       xferCap: { S: 15000, M: 35000, L: 70000, XL: 140000 },    // 站内换乘能力（随站厅规模；同台换乘 ×1.5，天地换乘 ×0.8）DEFAULT（v3.7）
       platCapPerCar: 6200,      // 站台能力（v3.7）：每条线每小时上下车人次 = 站台长度可停的节数 × 该值 × 站台形式系数 DEFAULT
       // 站台形式（v3.7）：岛式、侧式、一岛两侧。cap 站台能力系数，dwell 停站时间系数，cost 车站造价系数（侧式在地下站不便宜）DEFAULT
-      platForm: { island: { cap: 1, dwell: 1, cost: 1 }, side: { cap: 1, dwell: 1, cost: 0.95, costUnder: 1 }, spanish: { cap: 1.5, dwell: 0.7, cost: 1.3 } },
+      platForm: { island: { cap: 1, dwell: 1, cost: 1 }, side: { cap: 1, dwell: 1, cost: 0.95, costUnder: 1 }, spanish: { cap: 1.5, dwell: 0.7, cost: 1.3 },
+        // 预留股道不增加列车班次。站台面积提高上下客能力，叠层另计土建。
+        mixed: { cap: 1.10, dwell: 0.97, cost: 1.17 }, twin: { cap: 1.32, dwell: 0.90, cost: 1.40 },
+        triple: { cap: 1.23, dwell: 0.94, cost: 1.28 }, stackSide: { cap: 1.04, dwell: 1, cost: 1.21 },
+        stackIsland: { cap: 1.12, dwell: 0.98, cost: 1.20 } },
       platShare: 0.4, platOpsShare: 0.3,   // 车站造价、运营费里站台部分的比例（站台长度与站厅规模分开计价，v3.7）DEFAULT
       // 排队与限流（v3.7）：能力利用率 r 超过 free 后开始排队，r = 1 时约 at1 分钟，之后每超出 100% 加 slope 分钟，最多 max 分钟（严重时限流）DEFAULT
       queue: { free: 0.8, at1: 2, slope: 20, max: 30 },
@@ -259,9 +262,7 @@
       negMonthsLimit: 24,       // 连续负余额月数上限 DEFAULT
       satFail: 25, satFailMonths: 12,
       startSat: 60,
-      failGrantFactor: 0.85, failGrantMonths: 12, failSat: -6,
-      failDynGrantFactor: 0.92, failDynMonths: 6, failDynSat: -3,   // 动态任务未完成（v2.3 平衡）：较历史任务轻
-      grantModFloor: 0.7,   // 多项任务未完成叠加时拨款系数的下限（v2.3 由 0.6 提高）
+      grantModFloor: 0.7,   // 合同等多项拨款修正叠加时的系数下限
     },
 
     growth: {
@@ -278,10 +279,8 @@
     },
 
     // 地铁对城市的反作用（v2.3 玩家反馈，各地图通用，不随地图替换）
-    // habit 出行习惯：车站开通后，周边居民的出行习惯在约 years 年内逐步转向地铁——对地铁的偏好最多相当于 asc 分钟；
-    // 留下的非地铁出行里最多 carLite 改为步行、公交接驳等，不再开车上路。两端都在成熟车站周边时取满值，一端时取一半；
-    // 随每月的交通求解一起更新，不额外计算
-    habit: { years: 4, asc: 8, carLite: 0.15 },
+    // 站点客流随开通时间增长，成熟后只保留少量习惯偏好。步行和骑行直接分配，不再重复扣除车流。
+    habit: { years: 3, asc: 3, carLite: 0 },
     // metroLed 地铁带动发展：每座运营车站对半径 radius 格内产生吸引，强度 = base + 每多一条线 xfer + 客流（flowFull 人次/日取满）flow
     // + 车站商业开发 tod[等级]，开通后约 years 年形成。线网成熟度按地铁覆盖比例（cov0 起、cov1 满）：成熟度越高，车站吸引的权重
     // 越大（wMin → 1），历史阶段预设的片区增长权重越弱（flatten），车站周边可容纳的人口 / 岗位也提高（capR / capJ）。只重新分配增长，不改变全城总量

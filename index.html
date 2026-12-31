@@ -6,7 +6,7 @@
   <title>城市与地铁</title>
   <meta name="author" content="VinsonFung">
   <meta name="copyright" content="Copyright © 2026 VinsonFung. Non-commercial use only. All rights reserved.">
-  <meta name="description" content="城市与地铁 v3.6：单人地铁规划与城市经营游戏，有首尔、苏州、青岛、广州—佛山、北京、上海等二十二个真实城市剧本和青湾教程。支持简体中文、繁体中文和英语，桌面与手机均可游玩。">
+  <meta name="description" content="城市与地铁 v3.8。可将地铁站厅接入机场和火车站公共大厅，在地下视角查看枢纽内部与连接通道。商圈随街区成长，航站楼与机坪分期启用。在选图和开局简报中预览本城特色交通、车辆及开放年份，可通过地铁芯规划线路和管理运营。可在厦门建设 BRT、广州－佛山铺设有轨电车、上海建设高速磁悬浮。支持 0.5 倍速观察列车，高峰时保持所选倍速。车站设计整合免费装修，地下视图可拉近查看站内结构，观察候车、进出站和换乘人流随客流变化。在发展阶段查看城市故事，按市民需求规划建设。目标可自动推荐或手动追踪，经营挑战完成新故事可获建设专项资金。在地铁圈与市民对话，跟进他们的通勤变化。共线列车沿同一组轨道进站，可在车站设计中选择一岛一侧、双岛和叠层站台，地下站台可设在 B1 至 B4。线路中途可分岔再汇合，闭环线路可指定两座折返站。车站设计支持三维分层预览、换乘路径与改建前后对照。单人地铁规划与城市经营游戏，有厦门、澳门—珠海、首尔、苏州、青岛、广州—佛山等二十四个真实城市剧本和青湾教程。支持简体中文、繁体中文和英语，桌面与手机均可游玩。三维地图采用 WebGL 2 绘制城市与动态交通。可自选区域规划，查看市民需求、城市故事、政府委托与发展历程。居民按职住分布和交通条件选择目的地，可步行、骑行及乘公交接驳，车站可查看客流来源和去向。">
   <meta name="theme-color" content="#eaf1f7">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <script>
@@ -61,6 +61,15 @@
   </div>
   <template id="startup">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/development.css">
+  <link rel="stylesheet" href="css/mobility.css">
+  <link rel="stylesheet" href="css/screens.css">
+  <link rel="stylesheet" href="css/map-shell.css">
+  <link rel="stylesheet" href="css/layers.css">
+  <link rel="stylesheet" href="css/station-studio.css">
+  <link rel="stylesheet" href="css/circle.css">
+  <link rel="stylesheet" href="css/tutorial.css">
+  <link rel="stylesheet" href="css/special-transit.css">
   <link rel="stylesheet" href="css/community.css">
   <link rel="stylesheet" href="css/material.css">
   <link rel="stylesheet" href="css/layout-redesign.css">
@@ -118,6 +127,10 @@
   <script src="js/data_cd.js"></script>
   <script src="js/geo_qd.js" type="application/city-metro-geo"></script>
   <script src="js/data_qd.js"></script>
+  <script src="js/geo_xm.js" type="application/city-metro-geo"></script>
+  <script src="js/data_xm.js"></script>
+  <script src="js/geo_mz.js" type="application/city-metro-geo"></script>
+  <script src="js/data_mz.js"></script>
   <script src="js/geo_se.js" type="application/city-metro-geo"></script>
   <script src="js/data_se.js"></script>
   <script src="js/geo_su.js" type="application/city-metro-geo"></script>
@@ -129,10 +142,20 @@
   <script src="js/eventfx.js"></script>
   <script src="js/data_eras.js"></script>
   <script src="js/facility.js"></script>
+  <script src="js/facility-access.js"></script>
+  <script src="js/lifemap-cn.js"></script>
+  <script src="js/lifemap-east.js"></script>
+  <script src="js/lifemap-west.js"></script>
+  <script src="js/life.js"></script>
   <script src="js/eras.js"></script>
   <script src="js/city.js"></script>
   <script src="js/metro.js"></script>
+  <script src="js/hub-sites.js"></script>
+  <script src="js/hub-links.js"></script>
+  <script src="js/station-design.js"></script>
+  <script src="js/station-flow.js"></script>
   <script src="js/road-kernel.js"></script>
+  <script src="js/mobility.js"></script>
   <script src="js/sim.js"></script>
   <script src="js/bgnet.js"></script>
   <script src="js/economy.js"></script>
@@ -142,6 +165,10 @@
   <script src="js/citylink.js"></script>
   <script src="js/simplan.js"></script>
   <script src="js/game.js"></script>
+  <script src="js/urban.js"></script>
+  <script src="js/development-needs.js"></script>
+  <script src="js/development-stories.js"></script>
+  <script src="js/development.js"></script>
   <script src="js/milestones.js"></script>
   <script src="js/sim-stamp.js"></script>
   <script src="js/traffic-cache.js"></script>
@@ -157,6 +184,9 @@
   <script src="js/vendor/three/three.min.js"></script>
   <script src="js/models3d.js"></script>
   <script src="js/models3d-landmarks.js"></script>
+  <script src="js/landmark-index.js"></script>
+  <script src="js/landmark-loader.js"></script>
+  <script src="js/packed-landmarks.js"></script>
   <script src="js/rail-view.js"></script>
   <script src="js/actors3d.js"></script>
   <script src="js/artifact3d.js"></script>
@@ -164,6 +194,7 @@
   <script src="js/site-walks.js"></script>
   <script src="js/sites.js"></script>
   <script src="js/game-gpu.js"></script>
+  <script src="js/neighborhoods.js"></script>
 <script src="js/view3d.js"></script>
   <script src="js/festivals.js"></script>
   <script src="js/flights3d.js"></script>
@@ -171,11 +202,13 @@
   <script src="js/groundgl.js"></script>
   <script src="js/buildings.js"></script>
   <script src="js/render.js"></script>
+  <script src="js/analysis.js"></script>
   <script src="js/scenery.js"></script>
   <script src="js/agents.js"></script>
   <script src="js/ferry-model.js"></script>
 <script src="js/bgtransit.js"></script>
   <script src="js/icons.js"></script>
+  <script src="js/transitions.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/keys.js"></script>
   <script src="js/grid.js"></script>
@@ -186,13 +219,19 @@
   <script src="js/screens.js"></script>
   <script src="js/sketch.js"></script>
   <script src="js/pages.js"></script>
+  <script src="js/development-ui.js"></script>
+  <script src="js/mobility-ui.js"></script>
   <script src="js/corp.js"></script>
   <script src="js/fleet.js"></script>
   <script src="js/impact.js"></script>
   <script src="js/journey.js"></script>
   <script src="js/folks.js"></script>
+  <script src="js/circle-talk.js"></script>
+  <script src="js/circle-life.js"></script>
+  <script src="js/circle.js"></script>
   <script src="js/voices.js"></script>
   <script src="js/takeover.js"></script>
+  <script src="js/special-transit.js"></script>
   <script src="js/opsapp.js"></script>
   <script src="js/todo.js"></script>
   <script src="js/stats.js"></script>
@@ -206,6 +245,16 @@
   <script src="js/v22-ui.js"></script>
   <script src="js/menubg-data.js"></script>
   <script src="js/menubg.js"></script>
+  <script src="js/workspace-ui.js"></script>
+  <script src="js/layers.js"></script>
+  <script src="js/map-shell.js"></script>
+  <script src="js/station-context.js"></script>
+  <script src="js/station-cut.js"></script>
+  <script src="js/station-approaches.js"></script>
+  <script src="js/station-scene.js"></script>
+  <script src="js/hub-view.js"></script>
+  <script src="js/station-preview.js"></script>
+  <script src="js/station-studio.js"></script>
   <script src="js/skim-kernel.js"></script>
   <script src="js/device-profile.js"></script>
   <script src="js/i18n-fast.js"></script>
@@ -230,6 +279,7 @@
     const boot = document.getElementById('boot'), track = boot.querySelector('.boot-line');
     const label = boot.querySelector('[role=status]'), percent = boot.querySelector('output'), retry = boot.querySelector('button');
     const source = document.getElementById('startup').content;
+    const styles = [...source.querySelectorAll('link[rel=stylesheet]')];
     const files = [...source.querySelectorAll('script[src]:not([type])')];
     let lang;
     try { lang = JSON.parse(localStorage.getItem('cm1.settings') || '{}').language; } catch (_) {}
@@ -244,8 +294,7 @@
     const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
     const images = ['img/logo-white.png', 'img/logo-navy.png', 'img/menu-bg-light.webp?v=d02e80db4e24f49d', 'img/menu-bg-dark.webp?v=fc4fcf2fa22dd1c2'];
     const previews = source.querySelectorAll('script[type="application/city-metro-geo"]').length + 1;
-    const sheets = [...source.querySelectorAll('link[rel=stylesheet]')];
-    let total = files.length + images.length + previews + sheets.length + 1; // 全部样式表 + 菜单就绪
+    let total = files.length + images.length + previews + 1 + styles.length; // 每份样式表及菜单就绪各计一次
     let count = 0, stopped = false, timer, imageTimer;
     let remaining = images.length + previews, ready = false;
     const phase = (cn, trad, english) => { if (!stopped) label.textContent = msg(cn, trad, english); };
@@ -312,15 +361,15 @@
         sheet.remove();
         if (second) fail(url); else style(fresh(url), true);
       };
-      sheet.onload = () => { loaded(); if (++styledCount === sheets.length) { styled = true; start(); } };
+      sheet.onload = () => { loaded(); styled++; start(); };
       document.head.appendChild(sheet);
     }
     // 先并发下载，再按依赖顺序执行。网络错误只重试缺失的文件，避免后续模块在依赖缺失时运行。
     const urls = files.map(node => node.getAttribute('src'));
     const main = urls.pop();
-    let styled = false, styledCount = 0, next = 0;
+    let styled = 0, next = 0;
     function start() {
-      if (!stopped && styled && next === urls.length) {
+      if (!stopped && styled === styles.length && next === urls.length) {
         phase('正在读取本机存档…','正在讀取本機存檔…','Reading local saves…');
         load(main, true);
       }
@@ -354,7 +403,7 @@
       };
       document.head.appendChild(script);
     }
-    for (const link of sheets) style(link.getAttribute('href'), false);
+    for (const link of styles) style(link.getAttribute('href'), false);
     for (const url of [...urls, main]) {
       const link = document.createElement('link');
       link.rel = 'preload'; link.as = 'script'; link.href = url;

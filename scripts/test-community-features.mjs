@@ -29,9 +29,9 @@ const manifest = JSON.parse(await fs.readFile(path.join(root, 'game-manifest.jso
 const hashes = Object.keys(manifest.hashes || {});
 const geoFiles = hashes.filter(f => /^js\/geo_[a-z]{2}\.js$/.test(f));
 const previews = hashes.filter(f => /^img\/previews\/[a-z]+-(light|dark)\.webp$/.test(f));
-if (geoFiles.length < 22) throw Error('离线包缺少城市地理数据：' + geoFiles.length);
-for (const id of ['se', 'su']) if (!hashes.includes('js/geo_' + id + '.js') || !hashes.includes('js/data_' + id + '.js')) throw Error('离线包缺少新地图：' + id);
-if (previews.length < 44) throw Error('离线包缺少地图预制图：' + previews.length);
+if (geoFiles.length < 24) throw Error('离线包缺少城市地理数据：' + geoFiles.length);
+for (const id of ['se', 'su', 'mz', 'xm']) if (!hashes.includes('js/geo_' + id + '.js') || !hashes.includes('js/data_' + id + '.js')) throw Error('离线包缺少新地图：' + id);
+if (previews.length < 50) throw Error('离线包缺少地图预制图：' + previews.length);
 
 if (!chromium) { console.log('PASS 社区功能源码级校验（运行环境无 Chromium，跳过浏览器交互校验）'); }
 else {
@@ -60,7 +60,7 @@ else {
       });
       await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'domcontentloaded' });
       await page.waitForFunction('!!window.CM && !!CM.Cheats && !!CM.CheatModels && !!CM.ViewMode && !!CM.LayoutRedesign && typeof CM.newGame === "function"', { timeout: 120000 });
-      // v3.6 启动器在 metro-ready 后才开放界面、安装 dock 按钮
+      // v3.8 启动器在 metro-ready 后才开放界面、安装 dock 按钮
       await page.waitForFunction('!document.getElementById("app").hasAttribute("inert") && !!document.querySelector(".cm-brush-btn")', { timeout: 120000 });
       await page.waitForTimeout(400);
 
@@ -68,9 +68,9 @@ else {
         const ids = Object.keys(CM.MAPS || {}), pre = Object.keys(CM.MAP_PREVIEWS || {});
         return { ids, pre, version: CM.CFG.GAME_VERSION, geoIndex: Object.keys(CM.GEO_INDEX || {}) };
       });
-      if (maps.version !== '3.6.0' || maps.ids.length !== 23 || !maps.ids.includes('se') || !maps.ids.includes('su'))
-        throw Error('地图列表未更新到 v3.6.0：' + JSON.stringify(maps).slice(0, 300));
-      if (maps.pre.length !== 23) throw Error('地图预制图数量不对：' + maps.pre.length);
+      if (maps.version !== '3.8.0' || maps.ids.length !== 25 || !maps.ids.includes('se') || !maps.ids.includes('su') || !maps.ids.includes('mz') || !maps.ids.includes('xm'))
+        throw Error('地图列表未更新到 v3.8.0：' + JSON.stringify(maps).slice(0, 300));
+      if (maps.pre.length !== 25) throw Error('地图预制图数量不对：' + maps.pre.length);
 
       // 离线进入 app：逐一请求本地服务的地理数据与预制图（模拟安装包内嵌资源）
       const offline = await page.evaluate(async (files) => {
@@ -80,10 +80,10 @@ else {
           catch (e) { out.bad.push(f + ':' + e.message); }
         }
         return out;
-      }, geoFiles.concat(previews).slice(0, 70));
+      }, geoFiles.concat(previews).slice(0, 90));
       if (offline.bad.length) throw Error('离线资源不可达：' + JSON.stringify(offline.bad.slice(0, 8)));
 
-      await page.evaluate(() => CM.newGame({ map: 'se', mode: 'free' }));
+      await page.evaluate(() => CM.newGame({ map: 'xm', mode: 'free' }));
       await page.waitForFunction('!!CM.game', { timeout: 120000 });
       await page.evaluate(() => { if (CM.ui.closeScreen) CM.ui.closeScreen(); if (CM.ui.showHUD) CM.ui.showHUD(true); if (CM.ui.closePanel) CM.ui.closePanel(true); });
       await page.waitForTimeout(1400);
@@ -100,7 +100,7 @@ else {
           modules: ['Cheats', 'CheatModels', 'ViewMode', 'MaterialUI', 'LayoutRedesign', 'CommunityPanel', 'CloudSave', 'Save', 'Game', 'Model', 'Fleet'].filter(k => !CM[k]) };
       });
       if (errors.length) throw Error('页面异常：' + errors.join('; '));
-      if (r.device !== cfg.device || r.map !== 'se' || !r.brush || !r.v2) throw Error('档位/新地图/dock 按钮异常：' + JSON.stringify(r));
+      if (r.device !== cfg.device || r.map !== 'xm' || !r.brush || !r.v2) throw Error('档位/新地图/dock 按钮异常：' + JSON.stringify(r));
       if (r.brushHit !== 'ok' || r.v2Hit !== 'ok') throw Error('dock 按钮被遮挡：' + JSON.stringify(r));
       if (r.modules.length) throw Error('模块缺失：' + r.modules);
       if (cfg.device === 'desktop' && (r.backend !== '用户文件夹' || !r.dir)) throw Error('桌面未走用户文件夹存档：' + JSON.stringify(r));
@@ -227,16 +227,17 @@ else {
         const EX = CM.CheatOptions, C = CM.CFG, MM = CM.Metro;
         out.exCfg = CM.Cheats.config();
         out.exTables = {
-          cars: C.metro.carsBySize.L, capMax: C.metro.stationCap.MAX, capXXL: C.metro.stationCap.XXL,
-          grades: C.metro.speedGrades.map(x => x.kmh), sizes: MM.sizeList(CM.game.clock.y),
+          carS: C.metro.carsBySize.S, carL: C.metro.carsBySize.L, carD: C.metro.carsBySize.D,
+          capMax: C.metro.stationCap.MAX, capXXL: C.metro.stationCap.XXL,
+          plList: MM.PL_LIST.slice(), grades: C.metro.speedGrades.map(x => x.kmh), sizes: MM.sizeList(CM.game.clock.y),
           costMax: C.cost.station.underground.MAX, opsXXL: C.ops.stationDaily.XXL,
           open300: CM.Fleet.speedOpen(CM.game.mapId, CM.game.clock.y, 300, 'metro').ok,
           lineKmh: MM.lineKmh({ speed: 300 }), defPl: MM.defPl('MAX'),
+          modelsOK: CM.Fleet.MODELS.every(m => m.max >= 32 && m.kmh >= 300),
         };
-        const sc = CM.ui.sizeCards({ type: 'underground', cur: 'XL', pl: 'L', onPick: function () {} });
-        out.exManageSizes = [...sc.querySelectorAll('.size-card b')].map(x => x.textContent);
-        const pc = CM.ui.platCards({ net: CM.game.net, sid: Object.keys(CM.game.net.stations)[0], type: 'underground', size: 'XL', cur: 'L', onPick: function () {} });
-        out.exManagePlat = [...pc.querySelectorAll('.size-card b')].map(x => x.textContent);
+        // v3.8 起站厅/站台管理改为车站设计图，档位由 M.sizeList / M.PL_LIST 驱动。
+        out.exManageSizes = MM.sizeList(CM.game.clock.y).map(sz => (C.metro.sizeName[sz] || '').replace('型', ''));
+        out.exManagePlat = MM.PL_LIST.map(pl => C.metro.carsBySize[pl] + ' 节');
         const lid0 = MM.newLine(CM.game.net);
         try { out.exManageSpeed = [...CM.ui.lineSpeedBlock(lid0).querySelectorAll('button')].map(x => x.textContent.trim()); } catch (e) { out.exManageSpeed = []; }
         CM.ui.tools.setTool('line'); CM.ui.renderToolOpts();
@@ -259,6 +260,29 @@ else {
         out.exInSave = !!s && !!s.communityCheats && s.communityCheats.maxCars === 32 && s.communityCheats.maxKmh === 300 && s.communityCheats.maxSize === 'MAX';
         out.saved = !!(sv && sv.ok); out.saveError = sv && sv.error || '';
         if (sv && sv.ok) { const slot = CM.Save.slotInfo(sv.slotId); out.slotStore = slot && slot.store; }
+        // 特大/极大站 + 32 节站台 + 300 km/h 线路：完整走一遍草案 → 确认建设 → 编译交路
+        try {
+          const g = CM.game, MM = CM.Metro, city = g.city;
+          const pts = [];
+          for (let j = 30; j < 110 && pts.length < 2; j += 2) for (let i = 60; i < 190 && pts.length < 2; i += 2) {
+            const c = city.cellAt(i + 0.5, j + 0.5);
+            if (c < 0 || city.cellLocked(c) || city.landFrac[c] < 0.5) continue;
+            const rg = city.regions[city.region[c]]; if (rg && rg.scenic) continue;
+            pts.push({ i: i, j: j });
+          }
+          const e = g.edit(function (n) {
+            const s1 = MM.addStation(n, pts[0].i + 0.5, pts[0].j + 0.5, { size: 'MAX', type: 'underground', pl: 'D' }, city);
+            const s2 = MM.addStation(n, pts[1].i + 0.5, pts[1].j + 0.5, { size: 'MAX', type: 'underground', pl: 'D' }, city);
+            const lid = MM.newLine(n); n.lines[lid].speed = 300;
+            MM.addSegment(n, lid, s1, s2, [], 'underground');
+            return { s1: s1, s2: s2, lid: lid };
+          });
+          const ev = g.draftEval(), cr = g.confirmDraft();
+          const rt = g.compiled && g.compiled.routes[g.compiled.routes.length - 1];
+          out.exBuild = { ok: !!(cr && cr.ok), conflicts: ev ? ev.conflicts.length : -1,
+            kmh: rt && rt.kmh, cars: rt && rt.cars, plat: MM.platCars(g.net, e.s1),
+            lineKmh: MM.lineKmh(g.net.lines[e.lid]), trainCars: g.fleet && (g.fleet.trains.find(x => x.line === e.lid) || {}).cars };
+        } catch (err) { out.exBuildError = err.message; }
         if (CM.ui.opsApp) CM.ui.opsApp.close(null, true);
         return out;
       });
@@ -269,21 +293,24 @@ else {
       if (Math.abs(ch.sat - 88) > 0.001) throw Error('满意度锁定失败：' + ch.sat);
       const t = ch.exTables || {}, ex = ch.exCfg || {};
       if (ex.maxCars !== 32 || ex.maxKmh !== 300 || ex.maxSize !== 'MAX') throw Error('扩展选项配置未生效：' + JSON.stringify(ex));
-      if (t.cars !== 32 || t.capMax !== 14000000 || t.capXXL !== 420000 || !t.costMax || !t.opsXXL ||
-        t.grades.indexOf(300) < 0 || t.sizes.indexOf('MAX') < 0 || !t.open300 || t.lineKmh !== 300 || t.defPl !== 'L')
+      if (t.carS !== 4 || t.carL !== 8 || t.carD !== 32 || t.capMax !== 14000000 || t.capXXL !== 420000 || !t.costMax || !t.opsXXL ||
+        t.grades.indexOf(300) < 0 || t.sizes.indexOf('MAX') < 0 || !t.open300 || t.lineKmh !== 300 || t.defPl !== 'L' || !t.modelsOK)
         throw Error('扩展选项数据表异常：' + JSON.stringify(t));
-      if (!ch.exManageSizes.includes('特大型') || !ch.exManageSizes.includes('极大型') ||
-        !ch.exManagePlat.includes('32 节') || !ch.exManageSpeed.includes('300'))
+      if (!ch.exManageSizes.includes('特大') || !ch.exManageSizes.includes('极大') ||
+        !ch.exManagePlat.includes('4 节') || !ch.exManagePlat.includes('32 节') || !ch.exManageSpeed.includes('300'))
         throw Error('管理界面未显示新选项：' + JSON.stringify({ sizes: ch.exManageSizes, plat: ch.exManagePlat, speed: ch.exManageSpeed }));
-      if (!ch.exBuildSizes.includes('极大') || !ch.exBuildPlat.includes('32 节') || !ch.exBuildSpeed.includes('300'))
-        throw Error('建设界面未显示新选项：' + JSON.stringify({ sizes: ch.exBuildSizes, plat: ch.exBuildPlat, speed: ch.exBuildSpeed }));
-      if (!ch.exShopCars.includes('32 节')) throw Error('购车界面未显示大编组：' + JSON.stringify(ch.exShopCars));
+      if (!ch.exBuildSizes.includes('极大') || !ch.exBuildPlat.includes('4 节') || !ch.exBuildPlat.includes('32 节') || !ch.exBuildSpeed.includes('300'))
+        throw Error('建设界面未显示新选项或丢失小站台：' + JSON.stringify({ sizes: ch.exBuildSizes, plat: ch.exBuildPlat, speed: ch.exBuildSpeed }));
+      if (!ch.exShopCars.includes('32 节') || !ch.exShopCars.includes('4 节')) throw Error('购车界面未显示大/小编组：' + JSON.stringify(ch.exShopCars));
+      const eb = ch.exBuild || {};
+      if (ch.exBuildError || !eb.ok || eb.conflicts !== 0 || eb.kmh !== 300 || eb.cars !== 32 || eb.plat !== 32 || eb.lineKmh !== 300 || eb.trainCars !== 32)
+        throw Error('极大站 / 32 节 / 300km 建设失败：' + JSON.stringify({ err: ch.exBuildError, eb: eb }));
       if (!ch.exInSave) throw Error('扩展选项未写入存档');
       if (!ch.unlockedInList || !ch.custom || !ch.customRuntime) throw Error('车型解锁/复制失败：' + JSON.stringify(ch));
       if (!ch.inSave || !ch.saved) throw Error('存档字段或保存失败：' + JSON.stringify(ch));
       if (cfg.device === 'desktop' && ch.slotStore !== 'native') throw Error('桌面存档未写入用户文件夹：' + ch.slotStore);
       if (errors.length) throw Error('页面异常：' + errors.join('; '));
-      console.log('PASS ' + cfg.device + '：23地图离线、' + r.city + '开局、刷模式点击翻倍/2D/金手指扩展选项/车型修改、存档后端=' + r.backend);
+      console.log('PASS ' + cfg.device + '：25地图离线、' + r.city + '开局、刷模式点击翻倍/2D/金手指扩展选项/车型修改、存档后端=' + r.backend);
       await page.close();
     }
   } finally { await browser.close(); server.close(); }

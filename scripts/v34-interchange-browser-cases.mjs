@@ -9,20 +9,16 @@ export async function checkInterchange({evaluate:E, send, until, screenshot, err
     await until('CM.R.frame>='+stop+'||CM.R.scenePaused',35000);
     if (errors.length || await E('CM.R.scenePaused')) throw Error(errors.join('\n')||'scene paused');
   }
-  // Force a real WebGPU adapter in the isolated software renderer only when requested.
-  if (process.env.CM_GPU_TEST) {
-    await run(async()=>{
-      const gpu = navigator.gpu;
-      const adapter = await gpu?.requestAdapter({forceFallbackAdapter:true}) || await gpu?.requestAdapter();
-      if (!adapter) throw Error('Test WebGPU adapter not available');
-      CM.Settings.set('renderer','webgl');
-      gpu.requestAdapter = async()=>({requestDevice:()=>adapter.requestDevice()});
-    });
-    await frames();
-    await E("CM.Settings.set('renderer','auto');true");
-    await until('CM.R.v3.gpu?.frames>0||CM.R.v3.gpu?.closed',30000);
-    if (!await E('CM.R.v3.gpu.ready')) throw Error('WebGPU failed before first frame');
-  }
+  await until('CM.R.is3D() && CM.R.v3?.usable() && CM.R.cam.t===1',30000);
+  const checkCanvas = () => run(()=>{
+    const R=CM.R, v=R.v3, gl=v.r.getContext();
+    if (!(gl instanceof WebGL2RenderingContext) || gl.canvas!==v.cv || gl.isContextLost() || gl.getError() ||
+        !v.shown || v.cv.style.display==='none' || R.stats.backend!=='WebGL 2' || !v.r.info.render.calls ||
+        document.querySelectorAll('#map3d').length!==1 || document.getElementById('map-gpu'))
+      throw Error('Expected a single live WebGL 2 map');
+  });
+  await frames();
+  await checkCanvas();
   await send('Runtime.evaluate',{expression:'CM.Settings.set("sound",true);CM.Sound.setEnabled(true);CM.Sound.play("place");true',userGesture:true});
   await until('!!CM.Sound.ctx()',8000);
   await run(()=>{
@@ -40,11 +36,25 @@ export async function checkInterchange({evaluate:E, send, until, screenshot, err
     CM.game.setSpeed(1);
   });
   await frames(4);
-  await E('CM.game.setSpeed(0); CM.Settings.set("sound",false);true');
-  if (process.env.CM_GPU_TEST) {
-    await until('CM.R.v3.gpu?.instanceCount>0',20000);
-    console.log('PASS WebGPU dynamic instances',await E('CM.R.v3.gpu.instanceCount'));
-  }
+  // Keep the clock running until visible traffic is ready even on a slow software renderer.
+  await until('!!CM.R.v3.actors && [...CM.R.v3.actors.pools.values()].some(p=>p.used && p.group.visible && p.mesh.visible)',30000);
+  const instances=await run(()=>{
+    const {actors}=CM.R.v3;
+    let instances=0;
+    for(const p of actors.pools.values()){
+      if(!p.used || !p.group.visible || !p.mesh.visible) continue;
+      if(!p.mesh.isInstancedMesh || p.mesh.count!==p.used || p.mesh.parent!==p.group ||
+          !p.mesh.instanceColor || p.geo.attributes.actorFade.count<p.used)
+        throw Error('Incomplete WebGL traffic instance data');
+      instances+=p.used;
+    }
+    CM.game.setSpeed(0);
+    CM.Settings.set('sound',false);
+    return instances;
+  });
+  if(!instances)throw Error('No visible WebGL traffic');
+  await checkCanvas();
+  console.log('PASS WebGL 2 dynamic instances',instances);
   console.log('PASS ferry meshes, running clock and train audio');
   // Two synthetic finds, confined to this isolated game. The collection should keep a single live canvas.
   await run(async()=>{
@@ -107,21 +117,81 @@ export async function checkInterchange({evaluate:E, send, until, screenshot, err
     window.testHub=id;
     R.cam.tz=R.cam.zoom=120;
     u.openObj('station',id,'build');
-    return {id,choices:u.right.querySelectorAll('.plat-levels button[aria-pressed]').length};
+    const entry=u.right.querySelector('.station-studio-entry');
+    if(!entry||u.right.querySelector('.pair-options,.size-card,.plat-levels .seg-ctl'))throw Error('Expected a single station designer');
+    entry.click();
+    return {id,history:g.draft.undo.length};
   });
-  if(state.choices!==2)throw Error('No pairing button '+JSON.stringify(state));
-  await E("CM.ui.right.querySelectorAll('.plat-levels button[aria-pressed]')[1].click();true");
+  await until('CM.StationStudio.active()&&!!document.querySelector("#station-studio [data-st=tab-transfer]")',6000);
+  await run(()=>{
+    const action=id=>{
+      const b=document.querySelector('#station-studio [data-st="'+id+'"]');
+      if(!b||b.disabled)throw Error('Station designer action unavailable: '+id+' '+document.querySelector('#station-studio').innerText.slice(-400));
+      b.click();
+    };
+    action('tab-transfer');
+    action('transfer-shared');
+    const paired=()=>document.querySelector('#station-studio [data-st=transfer-shared]')?.getAttribute('aria-pressed')==='true';
+    if(!paired()||CM.game.draft.net.stations[testHub].xp)throw Error('Pair preview changed the draft');
+    action('undo');
+    if(paired())throw Error('Undo left the platforms paired');
+    action('redo');
+    if(!paired())throw Error('Redo failed to pair the platforms');
+    action('apply');
+  });
+  await until('!CM.StationStudio.active()&&!!CM.game.draft.net.stations[testHub].xp',6000);
+  if(await E('CM.game.draft.undo.length')!==state.history+1)throw Error('Pairing must be exactly one draft edit');
   await frames();
   const result=await run(()=>{
     const s=CM.game.draft.net.stations[testHub], R=CM.R, r=CM.ui.right;
     const h=R._platHits.find(x=>x.id===testHub);
     if(!h||R.pickStation(h.x,h.y)!==testHub)throw Error('Interchange picking');
-    const btn=r.querySelector('.plat-levels button[aria-pressed=true]');
+    const btn=r.querySelector('.station-summary-block .sec-h');
+    if(!btn||!CM.StationDesign.plan(CM.game.draft.net,testHub).transfers.some(t=>t.kind==='shared'))throw Error('Missing shared layout or station details');
+    if(btn.getAttribute('aria-expanded')!=='true')btn.click();
+    if(r.querySelectorAll('.station-summary .plat-row').length!==2)throw Error('Expected a pair of platform rows');
     btn.scrollIntoView({block:'center'});
     return {xp:s.xp,width:r.clientWidth,scroll:r.scrollWidth,button:btn.innerText};
   });
   if(result.xp?.length!==2||result.scroll>result.width+2) throw Error(JSON.stringify(result));
   await screenshot('paired');
+  // Long names and the live, expanded summary must still fit after rotation.
+  await E("CM.game.edit(n=>n.stations[testHub].xp.forEach((id,i)=>{n.lines[id].name='AirportLink'+i}));true");
+  for(const [width,height] of [[320,568],[667,320],[390,844]]){
+    await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true});
+    await frames();
+    const metrics=await run(async()=>{
+      const r=CM.ui.right, b=r.querySelector('.station-studio-entry'),more=r.querySelector('.station-summary-block .sec-h');
+      if(!more||!b)throw Error('Missing compact station details');
+      if(more.getAttribute('aria-expanded')!=='true')more.click();
+      const d=r.querySelector('.station-summary details');
+      if(!r.querySelector('.station-summary').textContent.includes('双岛同台换乘'))throw Error('Missing transfer times');
+      if(d)d.open=true;
+      b.scrollIntoView({block:'center',behavior:'instant'});
+      await new Promise(resolve=>setTimeout(resolve,380));
+      const rect=b.getBoundingClientRect(), at=document.elementFromPoint(rect.x+rect.width*.5,rect.y+rect.height*.5);
+      const body=r.querySelector('.station-summary-block .sec-b');
+      return {width:r.clientWidth,overflow:r.scrollWidth-r.clientWidth,inner:CM.ui.rBody.scrollWidth-CM.ui.rBody.clientWidth,
+        hidden:body.scrollHeight-body.clientHeight,hit:b.contains(at),height:rect.height};
+    });
+    await screenshot('paired-'+width);
+    if(!metrics.hit||metrics.height<40||metrics.overflow>2||metrics.inner>2||metrics.hidden>2)throw Error('Compact layout '+width+' '+JSON.stringify(metrics));
+  }
+
+  // A short screen should expose the design shortcut without horizontal scrolling.
+  await E("CM.ui.closePanel(true);CM.ui.tools.setTool('select');CM.ui.select({kind:'station',id:testHub},true);true");
+  await frames();
+  await run(()=>{
+    const btn=document.querySelector('#objBar [aria-label="设计车站"]');
+    if(!btn)throw Error('Missing station shortcut');
+    const r=btn.getBoundingClientRect(),v=CM.ui.viewport();
+    if(!r.width||r.left<v.left-1||r.right>v.right+1)throw Error('Design action is outside the visible toolbar');
+    btn.click();
+  });
+  await until('CM.StationStudio.active()',6000);
+  await E('document.querySelector("#station-studio [data-st=back]").click();true');
+  await until('!CM.StationStudio.active()',6000);
+  if(!await E("!!CM.game.draft.net.stations[testHub]?.xp"))throw Error('Closing the designer lost a draft');
   await E('CM.ui.closePanel(true);CM.NetMap.open(CM.ui);true');
   await run(()=>{
     const b=[...document.querySelectorAll('#netmap button')].find(b=>b.textContent.includes('含草案'));
@@ -132,16 +202,8 @@ export async function checkInterchange({evaluate:E, send, until, screenshot, err
   });
   await screenshot('network-paired');
   console.log('PASS responsive controls, dropdown, manual pairing, picking, geographic map',result);
-  if(process.env.CM_GPU_TEST) {
-    if(!await E('CM.R.v3.gpu.ready&&CM.R.v3.gpu.frames>1'))throw Error('WebGPU draw failed');
-    await E('CM.NetMap.close(); CM.R.v3.gpu.device.destroy();true');
-    await until('CM.R.v3.gpu?.closed && !document.getElementById("map-gpu")',10000);
-    await frames();
-    if(!await E('CM.R.v3.cv.style.display!=="none" && !CM.R.scenePaused'))throw Error('Lost device did not fall back to WebGL');
-    console.log('PASS WebGPU device loss');
-  }
-  await E("CM.NetMap.close(); CM.Settings.set('renderer','webgl'); true");
+  await E("CM.NetMap.close(); true");
   await frames();
-  if(!await E('!CM.R.v3.gpu && CM.R.v3.cv.style.display!=="none"'))throw Error('WebGL fallback');
-  console.log('PASS renderer selection and WebGL fallback',process.env.CM_GPU_TEST?'after WebGPU':'');
+  await checkCanvas();
+  console.log('PASS single WebGL 2 map after leaving the line diagram');
 }

@@ -157,10 +157,10 @@ npx wrangler deploy                                    # 同名部署，直接�
 | --- | --- |
 | `version` | 社区发行号，从 `4.0.0` 起独立迭代；用于 Release tag `v<version>` 与产物文件名 |
 | `code` | Android `versionCode`，每次版本变化 +1，保证固定签名 APK 可覆盖安装 |
-| `game` | 所基于的原版网页版内核 / 存档版本 `3.6.0`，**社区侧不自行改动**（随上游升级时同步） |
+| `game` | 所基于的原版网页版内核 / 存档版本 `3.8.0`，**社区侧不自行改动**（随上游升级时同步） |
 
 - 版本文件里的版本**尚未发布**时首发用它、不递增；已发布过之后，每次 push 到 `main` 自动 `patch +1` 并回写版本文件（CI 令牌提交，不会递归触发构建）；手动运行「构建 APK 与 EXE」可选 `patch` / `minor` / `major` / `none`。
-- `js/config.js` 的 `GAME_VERSION`、`game-manifest.json` 的 `version` 为 `3.6.0`（随上游同步）；`package.json` 版本只在 CI 运行器内同步，用于 electron-builder 产物名。
+- `js/config.js` 的 `GAME_VERSION`、`game-manifest.json` 的 `version` 为 `3.8.0`（随上游同步）；`package.json` 版本只在 CI 运行器内同步，用于 electron-builder 产物名。
 - 版本迭代由 `scripts/community-version.mjs` 完成，Android 版本由 `scripts/patch-android-version.mjs` 写入 `versionName` / `versionCode`。
 
 ## GitHub Actions 构建固定签名 release 产物
@@ -187,7 +187,7 @@ node scripts/test-mobile-layout.mjs --help   # 原版移动端布局用例（需
 
 ## 地图与车型修改（4.1.0 起）
 
-- **23 张地图全部内置离线**：内核同步到原版 v3.6.0，新增首尔、苏州与六城扩图；`game-manifest.json` 由构建生成并列出每个文件的哈希，离线运行时按清单把地理数据、城市数据、预制图与脚本写入本地缓存，APK / EXE 内嵌 `dist`。进 App 后断网也能选任意城市开局。缓存版本为 `cm-community-v2`，升级资源时记得递增（见《添加新地图指南.md》）。
+- **23 张地图全部内置离线**：内核同步到原版 v3.6.0，新增首尔、苏州、澳门珠海、厦门与六城扩图；`game-manifest.json` 由构建生成并列出每个文件的哈希，离线运行时按清单把地理数据、城市数据、预制图与脚本写入本地缓存，APK / EXE 内嵌 `dist`。进 App 后断网也能选任意城市开局。缓存版本为 `cm-community-v3`，升级资源时记得递增（见《添加新地图指南.md》）。
 - **金手指 · 车型修改**：连续点击「地铁芯」左上角芯片图标五次开启金手指，新增「车型修改」分区。可解锁未开放车型到本存档，或复制一台新车型并修改载客量、价格、运营费、寿命、编组、速度、启用/退出年份、名称与配色；配置写在存档的 `communityCheatModels` 字段，**只有本存档生效**，换存档或新开局清空。
 - **刷模式（点击翻倍）**：dock 栏点「刷」进入刷模式，再点地图任意位置，把当地人口、岗位及由它们派生的通勤等出行需求翻倍。单处最多点两次（4x 封顶）、每张地图最多 60 次，避免数值过高；刷点按地图写入存档的 `communityCheats.brushCells`，读档后继续生效，可在提示卡或金手指面板清除。
 - **金手指扩展选项（只本存档生效）**：在金手指里可选「最大编组」（8/12/16/32 节）、「最快时速」（160/200/250/300 km/h）、「站点大小」（超大 / 特大=超大 3 倍 / 极大=超大 100 倍，进出站、换乘能力、造价与运营费按倍数）。新档位会同时出现在建设工具的速度 / 新站 / 站台控件，以及车站站厅与站台卡片、线路运行速度、购车界面；配置写入 `communityCheats` 的 `maxCars` / `maxKmh` / `maxSize`，换存档自动还原为原版值。

@@ -53,6 +53,11 @@ function checkRestore() {
   open('hz');
   const game = C.Game.create({ mode: 'challenge', seed: 20000101 });
   const y = game.clock.y, saved = copy(game.serialize());
+  for (const [type, start, expected] of [['facShare',.02,.07],['facShare',.02001,.08],['recovery',.25,.28],['recovery',.25001,.29]]) {
+    const goal = {type, start, target:.9, kind:'dyn', issuedAt:[y,1], deadline:[y+1,1]};
+    T.adjustGoal(goal, game, true);
+    assert.equal(goal.target, expected, type + ' target from ' + start);
+  }
   const source = C.DATA.histTasks.find(t => t.id === 'hz1');
   const original = copy(source);
   const historic = { ...original, type: 'combo', kind: 'hist', status: 'active', issuedAt: [y, 1], deadline: [y, 2],
@@ -62,11 +67,16 @@ function checkRestore() {
   const oldFailures = { ...historic, id: 'ended', status: 'failed', closedAt: [y, 1] };
   const coverage = { ...copy(C.DATA.histTasks.find(t => t.type === 'coverage')), kind: 'hist', status: 'active',
     type: 'combo', parts: [{ type: 'coverage', core: true, target: .25 }, { type: 'facShare', fac: 'gone' }], issuedAt: [y, 1] };
+  delete saved.tasks.development; // 上一版本还没有城市发展状态
   saved.tasks.active = [historic, coverage];
   saved.tasks.done = [old];
   saved.tasks.failed = [oldFailures];
   const restored = C.Game.restore(copy(saved));
-  const [a, b] = restored.tasks.active;
+  assert.equal(restored.tasks.active.length,0);
+  const suggestions=restored.tasks.development.needs.filter(t=>t.kind==='legacy');
+  assert.equal(suggestions.length,2);
+  assert.ok(suggestions.every(t=>!t.deadline));
+  const [a,b]=suggestions.map(t=>t.source);
   assert.equal(a.type, 'connect');
   assert.equal(a.reward, 12345);
   assert.ok(!a.parts && a.deadline[0] > y);
@@ -78,15 +88,19 @@ function checkRestore() {
   assert.deepEqual(copy(restored.tasks.failed), [oldFailures]);
   const next = C.Game.restore(copy(restored.serialize()));
   assert.deepEqual(copy(next.tasks.active), copy(restored.tasks.active));
-  assert.ok(!next.tasks.localProject({ ...next, noTasks: true }));
+  assert.equal(C.Development.tick({ ...next, noTasks: true }, true).length, 0);
   assert.equal(next.tasks.monthly(Object.assign(next, { noTasks: true })).length, 0);
   next.noTasks = false;
-  const set = next.tasks, target = set.active[0], stations = target.anchors;
-  const sim = { compiled: { stations, serviced: [1,1,1], routes: [{stIdx:[0,1]}] },
+  const migrated=next.tasks.development.needs.filter(t=>t.kind==='legacy');
+  assert.deepEqual(copy(migrated),copy(suggestions));
+  const set=next.tasks, target=migrated[0].source, stations=target.anchors;
+  set.development.needs=[migrated[0]]; set.development.stories=[]; set.development.nextNeed=next.ym()+3;
+  const sim = { tasks:set, compiled: { stations, serviced: [1,1,1], routes: [{stIdx:[0,1]}] },
     model: { net:null }, clock: next.clock, econ: next.econ, ym: () => next.ym() };
   const reward = sim.econ.cur.reward || 0;
   assert.equal(set.quickCheck(sim).length, 0);
-  assert.ok(target.progress.hits.every(Boolean) && !target.progress.ok);
+  const partial=set.evaluate(target,sim);
+  assert.ok(partial.hits.every(Boolean) && !partial.ok);
   sim.compiled.routes.push({stIdx:[1,2]});
   assert.equal(set.quickCheck(sim).length, 1);
   assert.equal(set.quickCheck(sim).length, 0);
@@ -96,7 +110,7 @@ function checkRestore() {
   const prior = JSON.stringify(next.econ.mods);
   assert.ok(set.monthly(next).some(o => o.type === 'withdrawn' && o.task === retired));
   assert.equal(JSON.stringify(next.econ.mods), prior);
-  console.log('PASS active-only save migration, fixed deadlines, disconnected and transfer networks, one-time rewards and cancelled targets');
+  console.log('PASS legacy suggestions, no forced deadlines, disconnected and transfer networks, one-time rewards and cancelled targets');
 }
 function checkMonths() {
   open('tutorial');
@@ -108,7 +122,9 @@ function checkMonths() {
   tasks.active=[t]; tasks.nextDyn=game.ym()+99; tasks.offerMonthly=()=>[];
   const model = game.model;
   model.trafficReady = model.trafficVerified = () => true;
-  model.zoneTraffic = () => ({ carShare: .55 });
+  model.zoneTraffic = () => ({ trips: 100, metro: 0, carShare: .55 });
+  assert.equal(tasks.evaluate(t, game).met,false,'无地铁服务时汽车占比自然下降不能达标');
+  model.zoneTraffic = () => ({ trips: 100, metro: 20, carShare: .55 });
   game.clock.m = 1;
   game.econ.fare = {mode:'flat',flat:1};
   tasks.monthly(game);
@@ -185,6 +201,45 @@ for (const id of requested.length ? requested : Object.keys(C.MAPS)) {
   // The game postpones locked destinations. Check each radius individually on the developed map.
   const mature = new C.City(); mature.generate(year * 10000 + 101, 2045);
   g.city = mature;
+  if (id === 'xm') {
+    // 在站址和生活设施同时可用的年份验证命名，防止附近学校覆盖站点本身。
+    const empty = M.empty(), BN = C.BgNet;
+    for (const [name,x,y,kind] of D.places) {
+      assert.ok(!mature.waterAt(x,y), name + ' 在水面上');
+      if (kind <= 1) assert.equal(M.suggestName(empty,x,y,mature), name);
+    }
+    for (const [key,name] of [['xm_h1','第一医院'],['xm_n','厦门北站'],['xm_gaoqi_rail','厦门高崎站'],['xm_wanda','湖里万达广场']]) {
+      const f = C.Fac.list(mature).find(f => f.id === key);
+      assert.equal(M.suggestName(empty,f.x,f.y,mature), name);
+    }
+    assert.ok(BN.hasLines(BN.lines(),'ferry') && !BN.hasLines(BN.lines(),'rail'));
+    const stations = t => Array.from(BN.auto(t).stations,s=>s.name).sort();
+    assert.ok(BN.auto(2000).named.some(l=>l.name==='鹰厦线'));
+    assert.deepEqual(stations(2010+2/12),['厦门站']);
+    assert.deepEqual(stations(2010+3/12),['厦门北站','厦门站']);
+    assert.deepEqual(stations(2014+2/12),['厦门北站','厦门高崎站']);
+    assert.deepEqual(stations(2015+1/12),['厦门北站','厦门站','厦门高崎站']);
+    assert.deepEqual(stations(2015+2/12),['厦门北站','厦门站']);
+    assert.deepEqual(stations(2025),['厦门北站','厦门站']);
+    assert.ok(!BN.auto(2023+7/12).named.some(l=>l.name==='甬广高速线'));
+    assert.ok(BN.auto(2023+8/12).named.some(l=>l.name==='甬广高速线'));
+    assert.equal(BN.ferries(2014+8/12).length,1);
+    assert.equal(BN.ferries(2014+9/12).length,3);
+    const airports = t => Array.from(C.Fac.list(mature)).filter(f => f.t === 'air' && C.Fac.active(f,t,mature)).map(f => f.id).sort();
+    assert.deepEqual(airports(2014+10/12), ['xm_gaoqi']);
+    assert.deepEqual(airports(2014+11/12), ['xm_gaoqi','xm_gaoqi4']);
+    assert.deepEqual(airports(2026+11/12), ['xm_gaoqi','xm_gaoqi4']);
+    assert.deepEqual(airports(2027), ['xm_xiang']);
+    assert.deepEqual(Array.from(city.applyReclaim(2017), r => r.id).sort(), ['xm-bay','xm-wy']);
+    assert.deepEqual(Array.from(city.applyReclaim(2018), r => r.id), ['xm_dadong']);
+    assert.deepEqual(Array.from(city.applyReclaim(2022), r => r.id), ['xm_danan']);
+    const rail = C.Geo.rail.findIndex(r => r.name === '甬广高速线');
+    assert.ok(rail >= 0);
+    city.clockY = 2023+7/12; city.applyRoads(2023);
+    assert.equal(city.railOn[rail], 0);
+    city.clockY = 2023+8/12; city.applyRoads(2023);
+    assert.equal(city.railOn[rail], 1);
+  }
   const scenarios = D.scenarios || [], events = (D.events || []).map(e => e.task).filter(Boolean);
   for (const spec of [...D.histTasks, ...(D.dynTasks || []), ...C.Eras.goals(), ...events, ...scenarios]) {
     checked++;
