@@ -94,7 +94,9 @@ if (!chromium) {
             blocked.push({ el: (c.className || c.tagName).toString().slice(0, 30), txt: (c.textContent || '').trim().slice(0, 14), hit: (hit.tagName + '.' + (hit.className || '')).slice(0, 40) });
         }
         // 可见顶层容器两两重叠面积
-        const ids = ['#hudTop', '#dock', '#legendCard', '#rightPanel', '#toolbar', '#feed', '#buildStack'];
+        // #feed 是 pointer-events:none 的瞬时消息流（z-index 随地铁芯变化），允许浮在静态槽位之上；
+        // 交互遮挡由上面的 elementFromPoint 真实命中检测负责，容器面积检测只看常驻布局槽位。
+        const ids = ['#hudTop', '#dock', '#legendCard', '#rightPanel', '#toolbar', '#buildStack'];
         const boxes = ids.map(id => ({ id, e: document.querySelector(id) })).filter(o => o.e && vis(o.e)).map(o => ({ id: o.id, b: box(o.e) }));
         const overlaps = [];
         for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {

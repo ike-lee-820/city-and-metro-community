@@ -66,7 +66,7 @@
   function isBig(sz) { return sz === 'XXL' || sz === 'MAX'; }
   function extraPl(pl) { for (var p of PL_EXTRA) if (p.id === pl) return p; return null; }
 
-  function apply() {
+  function apply(rebind) {
     var c = opts(), COST = CM.CFG.cost, OPS = CM.CFG.ops;
     var bc = baseStation(COST), bd = baseDaily(OPS), ex = extras(c);
     var sizes = SIZES.slice(0, SIZES.indexOf(c.maxSize) + 1);
@@ -112,6 +112,17 @@
       m.kmh = Math.max(b.kmh || 80, c.maxKmh);
     });
     try { if (CM.ui && CM.ui.renderToolOpts) CM.ui._toKey = null; } catch (err) {}
+    // 运行中改金手指配置：交通模型的 net.C 缓存着上一次编译的交路（含 8 节上限），
+    // 不换掉它，购车 / 调入 / 智能分配界面拿到的 maxCars 仍是 8 节。
+    // 优先用原版「运营不变的换网」保留已收敛结果，失败才退回保留状态的重编译。
+    if (rebind && CM.game && CM.game.model && CM.game.net && CM.game.city && M && M.compile) {
+      try {
+        var g = CM.game;
+        g.compiled = M.compile(g.net, g.city);
+        g._compKey = null;
+        if (!g.model.rebindNetwork(g.compiled)) g.model.setNetwork(g.compiled, true);
+      } catch (err) {}
+    }
   }
   CM.CheatOptions = { apply: apply, sizes: SIZES, grades: EXTRA_GRADES, opts: opts };
 

@@ -19,7 +19,7 @@ if (!preload.includes('CMNativeStore') || !preload.includes('contextBridge')) th
 const main = await fs.readFile(path.join(root, 'desktop/electron-main.cjs'), 'utf8');
 if (!main.includes('cm-native-store') || !main.includes('41837') || !main.includes('城市与地铁社区版存档')) throw Error('桌面用户文件夹存档缺失');
 const cheats = await fs.readFile(path.join(root, 'js/cheats.js'), 'utf8');
-for (const k of ['communityCheats', 'renderCheats', 'installDockButton', 'aggregate', 'stationDaily', 'brushAt', 'brushCells', 'BRUSH_CAP'])
+for (const k of ['communityCheats', 'renderCheats', 'installDockButton', 'aggregate', 'stationDaily', 'brushPct', 'brushKind', 'PCT_MIN', 'PCT_MAX', 'tripRates', 'buildZonesGen'])
   if (!cheats.includes(k)) throw Error('金手指模块缺少：' + k);
 const models = await fs.readFile(path.join(root, 'js/cheat-models.js'), 'utf8');
 for (const k of ['communityCheatModels', 'attachGame', 'F.available', 'F.model', 'clone', 'unlock'])
@@ -105,7 +105,7 @@ else {
       if (r.modules.length) throw Error('模块缺失：' + r.modules);
       if (cfg.device === 'desktop' && (r.backend !== '用户文件夹' || !r.dir)) throw Error('桌面未走用户文件夹存档：' + JSON.stringify(r));
 
-      // 刷模式：进入 / 提示卡 / 点击地图当地翻倍 / 单处封顶 / 存档 / 清除
+      // 刷：全图人口 / 需求百分比 50–1000%
       const bp = await page.evaluate(async () => {
         const wait = ms => new Promise(r => setTimeout(r, ms));
         const btn = document.querySelector('.cm-brush-btn');
@@ -116,64 +116,64 @@ else {
           const t = document.elementFromPoint(Math.round(q.x + q.width / 2), Math.round(q.y + q.height / 2));
           if (t && t !== e && !e.contains(t)) miss.push(String(e.className));
         }
+        const range = p.querySelector('.cm-cheat-range');
         return { wasOpen: !p.hidden, on: btn.classList.contains('on'), mode: CM.Cheats.brushMode(),
-          inside: b.x >= 0 && b.y >= 0 && b.x + b.width <= innerWidth + 1 && b.y + b.height <= innerHeight + 1, miss };
+          inside: b.x >= 0 && b.y >= 0 && b.x + b.width <= innerWidth + 1 && b.y + b.height <= innerHeight + 1,
+          min: range && +range.min, max: range && +range.max, kinds: [...p.querySelectorAll('.cm-brush-seg button')].map(x => x.dataset.kind), miss };
       });
-      if (!bp.wasOpen || !bp.on || !bp.mode || !bp.inside || bp.miss.length) throw Error('刷模式面板异常：' + JSON.stringify(bp));
+      if (!bp.wasOpen || !bp.on || !bp.mode || !bp.inside || bp.miss.length) throw Error('全图刷面板异常：' + JSON.stringify(bp));
+      if (bp.min !== 50 || bp.max !== 1000 || bp.kinds.join() !== 'pop,demand') throw Error('百分比区间或模式缺失：' + JSON.stringify(bp));
 
-      const target = await page.evaluate(() => {
-        const city = CM.game.city, R = CM.R;
-        for (let c = 0; c < city.N; c += 7) {
-          if (!(city.pop[c] > 0 || city.jobs[c] > 0)) continue;
-          const o = {}; R.P(c % city.W + 0.5, ((c / city.W) | 0) + 0.5, 0, o);
-          const sx = o.x, sy = o.y;
-          if (!(sx > 24 && sy > 24 && sx < innerWidth - 24 && sy < innerHeight - 24)) continue;
-          if (document.elementFromPoint(Math.round(sx), Math.round(sy)) !== R.cv) continue;
-          return { c, sx, sy, basePop: city.totals().pop, zone: city.zoneOf(c), zPop: CM.game.model.zPop[city.zoneOf(c)] };
-        }
-        return null;
+      const snap = () => page.evaluate(() => {
+        const g = CM.game, m = g.model, city = g.city;
+        let z = 0; for (let i = 0; i < m.Z; i++) if (m.zPop[i] > 0) { z = i; break; }
+        return { pop: city.totals().pop, jobs: city.totals().jobs, zPop: m.zPop[z], zone: z,
+          rates: m.tripRates(g.clock.y), pct: CM.Cheats.brushPct(), kind: CM.Cheats.brushKind(),
+          cfg: CM.Cheats.config().brushPct };
       });
-      if (!target) throw Error('找不到可点击的地图格');
-      const brushAfter = async () => page.evaluate((cell) => {
-        const cs = CM.Cheats.brushCells(), city = CM.game.city;
-        let delta = 0;
-        for (const k in cs) { const c = +k; if (c < 0 || c >= city.N) continue; delta += city.pop[c] * (cs[k] - 1); }
-        return { mult: cs[cell] || 1, hits: CM.Cheats.brushHits(), cells: Object.keys(cs).length,
-          pop: city.totals().pop, delta, rates: CM.game.model.tripRates(CM.game.clock.y).length,
-          zPop: CM.game.model.zPop[city.zoneOf(cell)] };
-      }, target.c);
-      const b0 = await brushAfter();
-      await page.mouse.click(target.sx, target.sy);
-      const b1 = await brushAfter();
-      await page.mouse.click(target.sx, target.sy);
-      const b2 = await brushAfter();
-      await page.mouse.click(target.sx, target.sy);   // 第三次应被 4x 上限挡住
-      const b3 = await brushAfter();
-      if (b1.mult !== 2 || b1.hits !== 1) throw Error('首次点击未把当地目标翻倍：' + JSON.stringify({ b0, b1 }));
-      if (Math.abs(b1.pop - b0.pop - b1.delta) > Math.max(1, b0.pop * 1e-6)) throw Error('人口增量与刷点不符：' + JSON.stringify({ b0, b1 }));
-      if (b2.mult !== 4 || b2.hits !== 2 || b2.pop <= b1.pop) throw Error('第二次点击未到 4x：' + JSON.stringify({ b1, b2 }));
-      if (b3.mult !== 4 || b3.hits !== 2 || Math.abs(b3.pop - b2.pop) > Math.max(1, b2.pop * 1e-6)) throw Error('单处倍率未封顶：' + JSON.stringify({ b2, b3 }));
-      if (b3.rates !== 5) throw Error('出行率结构异常：' + b3.rates);
-      // 当地需求由小区人口派生：汇总后该小区人口放大，且重复汇总不会叠乘。
-      const zones = await page.evaluate((cell) => {
-        const g = CM.game, m = g.model, z = g.city.zoneOf(cell), z0 = m.zPop[z];
+      const s0 = await snap();
+      // 人口刷 200%：全图人口 / 岗位翻倍，出行率不变，小区汇总放大且重复汇总不叠乘
+      const pop200 = await page.evaluate(async () => {
+        CM.Cheats.applyBrush(200, 'pop');
+        await new Promise(r => setTimeout(r, 200));
+        const g = CM.game, m = g.model, city = g.city;
+        let z = 0; for (let i = 0; i < m.Z; i++) if (m.zPop[i] > 0) { z = i; break; }
         m.buildZones(g.compiled); const z1 = m.zPop[z];
         m.buildZones(g.compiled); const z2 = m.zPop[z];
-        return { z0, z1, z2 };
-      }, target.c);
-      if (!(zones.z1 > zones.z0) || Math.abs(zones.z2 - zones.z1) > Math.max(1e-3, zones.z1 * 1e-6))
-        throw Error('当地通勤需求未随刷点放大或重复汇总叠乘：' + JSON.stringify(zones));
-      const persisted = await page.evaluate((cell) => {
-        try { const s = CM.game.serialize(); return !!(s.communityCheats && s.communityCheats.brushCells && s.communityCheats.brushCells[cell] === 4); }
-        catch (e) { return null; }
-      }, target.c);
-      if (persisted === false) throw Error('刷点未写入存档字段');
+        return { pop: city.totals().pop, jobs: city.totals().jobs, rates: m.tripRates(g.clock.y), z1: z1, z2: z2, pct: CM.Cheats.brushPct(), kind: CM.Cheats.brushKind() };
+      });
+      const rel = (a, b, f) => Math.abs(a - b * f) <= Math.max(1, Math.abs(b * f) * 1e-5);
+      if (pop200.pct !== 200 || pop200.kind !== 'pop') throw Error('人口刷配置未生效：' + JSON.stringify(pop200));
+      if (!rel(pop200.pop, s0.pop, 2) || !rel(pop200.jobs, s0.jobs, 2)) throw Error('全图人口未按 200% 缩放：' + JSON.stringify({ s0, pop200 }));
+      if (!rel(pop200.z1, s0.zPop, 2) || !rel(pop200.z2, pop200.z1, 1)) throw Error('小区汇总未按倍率重建或重复汇总叠乘：' + JSON.stringify({ s0, pop200 }));
+      if (pop200.rates.some((v, i) => !rel(v, s0.rates[i], 1))) throw Error('人口刷不应改变出行率：' + JSON.stringify({ s0, pop200 }));
+      // 需求刷 300%：出行率三倍，人口显示与小区汇总恢复
+      const dem300 = await page.evaluate(async () => {
+        CM.Cheats.applyBrush(300, 'demand');
+        await new Promise(r => setTimeout(r, 200));
+        const g = CM.game, m = g.model;
+        m.buildZones(g.compiled);
+        return { pop: g.city.totals().pop, rates: m.tripRates(g.clock.y), zPop: m.zPop[0], pct: CM.Cheats.brushPct(), kind: CM.Cheats.brushKind() };
+      });
+      if (dem300.pct !== 300 || dem300.kind !== 'demand') throw Error('需求刷配置未生效：' + JSON.stringify(dem300));
+      if (!rel(dem300.pop, s0.pop, 1)) throw Error('需求刷不应改变人口显示：' + JSON.stringify({ s0, dem300 }));
+      if (dem300.rates.some((v, i) => !rel(v, s0.rates[i], 3))) throw Error('出行需求未按 300% 缩放：' + JSON.stringify({ s0, dem300 }));
+      // 边界钳制与存档字段
+      const bounds = await page.evaluate(() => {
+        CM.Cheats.set('brushPct', 5); const lo = CM.Cheats.brushPct();
+        CM.Cheats.set('brushPct', 99999); const hi = CM.Cheats.brushPct();
+        CM.Cheats.set('brushPct', 500);
+        const s = CM.game.serialize();
+        return { lo: lo, hi: hi, saved: s.communityCheats && { pct: s.communityCheats.brushPct, kind: s.communityCheats.brushKind } };
+      });
+      if (bounds.lo !== 50 || bounds.hi !== 1000 || !bounds.saved || bounds.saved.pct !== 500 || bounds.saved.kind !== 'demand')
+        throw Error('百分比边界或存档字段异常：' + JSON.stringify(bounds));
       const cleared = await page.evaluate(() => {
         CM.Cheats.clearBrush(); CM.Cheats.exitBrush();
-        return { cells: Object.keys(CM.Cheats.brushCells()).length, hits: CM.Cheats.brushHits(), mode: CM.Cheats.brushMode(), pop: CM.game.city.totals().pop };
+        return { pct: CM.Cheats.brushPct(), mode: CM.Cheats.brushMode(), pop: CM.game.city.totals().pop, rates: CM.game.model.tripRates(CM.game.clock.y) };
       });
-      if (cleared.cells || cleared.hits || cleared.mode || Math.abs(cleared.pop - b0.pop) > Math.max(1, b0.pop * 1e-6))
-        throw Error('清除刷点或退出模式失败：' + JSON.stringify({ cleared, b0 }));
+      if (cleared.pct !== 100 || cleared.mode || !rel(cleared.pop, s0.pop, 1) || cleared.rates.some((v, i) => !rel(v, s0.rates[i], 1)))
+        throw Error('恢复 100% 或退出面板失败：' + JSON.stringify({ cleared, s0 }));
 
       // 2D / 3D（v3.6 内置 setMapView，社区 dock 按钮调用同一入口）
       const vm = await page.evaluate(async () => {
@@ -310,9 +310,9 @@ else {
       if (!ch.inSave || !ch.saved) throw Error('存档字段或保存失败：' + JSON.stringify(ch));
       if (cfg.device === 'desktop' && ch.slotStore !== 'native') throw Error('桌面存档未写入用户文件夹：' + ch.slotStore);
       if (errors.length) throw Error('页面异常：' + errors.join('; '));
-      console.log('PASS ' + cfg.device + '：25地图离线、' + r.city + '开局、刷模式点击翻倍/2D/金手指扩展选项/车型修改、存档后端=' + r.backend);
+      console.log('PASS ' + cfg.device + '：25地图离线、' + r.city + '开局、全图刷百分比/2D/金手指扩展选项/车型修改、存档后端=' + r.backend);
       await page.close();
     }
   } finally { await browser.close(); server.close(); }
-  console.log('PASS 社区功能：用户文件夹存档、全地图离线、2D 切换、刷模式点击翻倍与封顶、五击金手指、扩展选项在建设与管理界面、倍率联动、车型解锁/复制/改数值');
+  console.log('PASS 社区功能：用户文件夹存档、全地图离线、2D 切换、全图刷百分比与边界、五击金手指、扩展选项在建设与管理界面、倍率联动、车型解锁/复制/改数值');
 }

@@ -83,6 +83,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      - name: 社区功能回归（全图刷 / 读档大编组 / 离线地图）
+        run: |
+          node scripts/test-cheat-restore.mjs
+          node scripts/test-community-features.mjs
       - name: 构建并校验游戏资源
         run: node scripts/build.mjs
       - name: 校验 dist 完整性（入口与关键资源）

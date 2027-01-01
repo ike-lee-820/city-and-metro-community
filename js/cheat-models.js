@@ -47,9 +47,9 @@
     };
     return m;
   }
-  function apply() {
+  function apply(midOverride) {
     restoreOriginals();
-    var s = state(), mid = mapId();
+    var s = state(), mid = midOverride || mapId();
     // 解锁：记录原值后放宽地图 / 年代，再在查询出口兜底放行
     for (var id of unlocked(mid)) {
       var m = F.MODELS.find(function (x) { return x.id === id; });
@@ -94,6 +94,10 @@
   };
   var restore = Game.restoreGen;
   Game.restoreGen = function* (s, sync) {
+    // 恢复过程会解析车队里的车型 id；自定义车型必须在原版 restoreGen 之前就装回车型表，
+    // 否则「本存档专属车型」会被当成未知车型，载入直接失败。地图此时已由 CM.useMap 切换，
+    // 但旧的 CM.game 可能还在，所以显式用存档里的地图 id 取本存档配置。
+    try { current = s && s[FIELD] ? JSON.parse(JSON.stringify(s[FIELD])) : empty(); apply(s && s.meta && s.meta.map); } catch (e) {}
     var g = yield* restore(s, sync);
     try { g._communityCheatModels = s && s[FIELD] ? s[FIELD] : null; } catch (e) {}
     return g;

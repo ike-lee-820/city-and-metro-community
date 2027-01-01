@@ -4,27 +4,16 @@
    所以新开局、读档、下次打开都仍然生效。
    客流量倍率作用在「日汇总」这一个数据出口：票款、站点客流、线路客流、任务客流、商业收入基数
    都由同一份日汇总派生，因此会一起变化；不触碰求解器迭代，结果可复现。
-   满意度为可选锁定值；刷子改为「进入刷模式后点击地图任意位置，把当地的人口、岗位及由它们派生的
-   通勤等出行需求翻倍」，每处最多 4x（两次封顶）、每张地图最多 60 次，避免数值失控。 */
+   满意度为可选锁定值；「刷」改为全图百分比：人口刷按 50–1000% 缩放全图人口与岗位（通勤需求
+   随之派生），需求刷只按同一区间缩放出行率、不改人口显示。城市数组与地图数据只在汇总前临时缩放，
+   用完立即还原，月度增长曲线与存档内容都不受影响。 */
 (function (CM) {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   var KEY = 'cm1.community.cheats';
-  var BRUSH_CAP = 4;        // 单格累计倍率上限：1 → 2 → 4
-  var BRUSH_HITS = 60;      // 每张地图最多点击次数
-  var BRUSH_CELLS = 512;    // 存档里最多保留的刷点格数
+  var PCT_MIN = 50, PCT_MAX = 1000;
   var CAR_CHOICES = [8, 12, 16, 32], KMH_CHOICES = [160, 200, 250, 300], SIZE_CHOICES = ['XL', 'XXL', 'MAX'];
 
   function clamp(v, a, b, d) { v = Number(v); return isFinite(v) ? Math.min(b, Math.max(a, v)) : d; }
-  function normCells(o) {
-    var out = {}, n = 0;
-    if (!o || typeof o !== 'object' || Array.isArray(o)) return out;
-    for (var k in o) {
-      var c = Number(k), m = Number(o[k]);
-      if (!Number.isInteger(c) || c < 0 || c > 1e6 || !(m === 2 || m === 4)) continue;
-      out[c] = m; if (++n >= BRUSH_CELLS) break;
-    }
-    return out;
-  }
   function norm(c) {
     c = c && typeof c === 'object' ? c : {};
     return {
@@ -35,11 +24,8 @@
       maxCars: CAR_CHOICES.indexOf(+c.maxCars) >= 0 ? +c.maxCars : 8,
       maxKmh: KMH_CHOICES.indexOf(+c.maxKmh) >= 0 ? +c.maxKmh : 160,
       maxSize: SIZE_CHOICES.indexOf(c.maxSize) >= 0 ? c.maxSize : 'XL',
-      brushCells: normCells(c.brushCells),
-      brushHits: Math.round(clamp(c.brushHits, 0, BRUSH_HITS, 0)),
-      // 兼容旧版全局倍率存档字段，读入后不再生效。
       brushKind: c.brushKind === 'demand' ? 'demand' : 'pop',
-      brush: clamp(c.brush, 0, 100, 1),
+      brushPct: Math.round(clamp(c.brushPct, PCT_MIN, PCT_MAX, 100)),
     };
   }
   var all = {};
@@ -58,7 +44,7 @@
   load();
 
   function mapId() { return CM.mapId || (CM.game && CM.game.mapId) || 'gz'; }
-  function applyOptions() { try { if (CM.CheatOptions) CM.CheatOptions.apply(); } catch (e) {} }
+  function applyOptions(rebind) { try { if (CM.CheatOptions) CM.CheatOptions.apply(rebind); } catch (e) {} }
   function cfg(id) { id = id || mapId(); return all[id] || (all[id] = norm(null)); }
   function active() { return cfg(); }
 
@@ -74,7 +60,9 @@
   function flow() { return cfg().flow; }
   function commerce() { return cfg().commerce; }
   function sat() { return cfg().sat; }
-  function cells() { return cfg().brushCells; }
+  // 人口刷缩放全图人口 / 岗位，需求刷只缩放出行率；两者互斥，默认 100% 即完全不改。
+  function popFactor() { var c = cfg(); return c.brushKind === 'pop' ? c.brushPct / 100 : 1; }
+  function demandFactor() { var c = cfg(); return c.brushKind === 'demand' ? c.brushPct / 100 : 1; }
 
   // 包装原版方法（在模块加载时执行一次，没有逐帧开销）
   var Model = CM.Model, City = CM.City, Econ = CM.Economy, Game = CM.Game, TOD = CM.TOD;
@@ -85,21 +73,33 @@
     Model.prototype.stationDaily = function () { var d = sd.apply(this, arguments); scaleArrays(d, SD_ARRAYS, flow()); return d; };
     var ad = Model.prototype.attractDaily;
     Model.prototype.attractDaily = function () { var d = ad.apply(this, arguments); scaleArrays(d, AT_ARRAYS, flow()); return d; };
-    // 刷点：小区汇总前临时把当地格子的人口 / 岗位按累计倍率放大，汇总后立刻还原数组。
-    // 出行总量由小区人口与出行率决定，因此通勤等需求会一并翻倍，且所有派生量天然一致；
+    // 需求刷：出行率是全城出行总量的唯一入口，缩放它等于等比缩放通勤等全部出行需求。
+    var tr = Model.prototype.tripRates;
+    Model.prototype.tripRates = function () {
+      var r = tr.apply(this, arguments), f = demandFactor();
+      if (f === 1) return r;
+      for (var i = 0; i < r.length; i++) r[i] *= f;
+      return r;
+    };
+    // 人口刷：小区汇总前临时把全图格子的人口 / 岗位按百分比缩放，汇总后立刻还原数组。
+    // 出行总量由小区人口与出行率决定，因此通勤等需求会一并变化，且所有派生量天然一致；
     // 每次调用都从头重算，重复刷新不会叠乘，也不改城市数组、月度增长曲线与存档内容。
-    var bz = Model.prototype.buildZones;
-    Model.prototype.buildZones = function () {
-      var city = this.city, cs = cells(), saved = [];
-      if (!city) return bz.apply(this, arguments);
-      for (var k in cs) {
-        var c = +k, m = cs[k];
-        if (c < 0 || c >= city.N || !(m > 1)) continue;
-        saved.push([c, city.pop[c], city.jobs[c]]);
-        city.pop[c] *= m; city.jobs[c] *= m;
+    // 包装 buildZonesGen 才能覆盖恢复流程里直接驱动生成器的那条路径。
+    var bzg = Model.prototype.buildZonesGen;
+    Model.prototype.buildZonesGen = function* (C) {
+      var city = this.city, f = popFactor();
+      if (!city || f === 1) return yield* bzg.call(this, C);
+      var pop = city.pop, jobs = city.jobs, N = city.N;
+      var savedPop = null, savedJobs = null;
+      try {
+        savedPop = Float32Array.from(pop.subarray(0, N));
+        savedJobs = Float32Array.from(jobs.subarray(0, N));
+        for (var i = 0; i < N; i++) { pop[i] *= f; jobs[i] *= f; }
+        return yield* bzg.call(this, C);
+      } finally {
+        if (savedPop) pop.set(savedPop);
+        if (savedJobs) jobs.set(savedJobs);
       }
-      try { return bz.apply(this, arguments); }
-      finally { for (var i = 0; i < saved.length; i++) { city.pop[saved[i][0]] = saved[i][1]; city.jobs[saved[i][0]] = saved[i][2]; } }
     };
   }
   if (TOD && TOD.daily) {
@@ -121,16 +121,15 @@
       return r;
     };
   }
-  // 人口显示与出行需求只按刷点补增量，不改城市用地与人口分布数组，避免与月度增长曲线互相拉扯。
+  // 人口显示只按人口刷倍率补增量，不改城市用地与人口分布数组，避免与月度增长曲线互相拉扯。
   var growSuspend = false;
   if (City) {
     var totals = City.prototype.totals;
     City.prototype.totals = function () {
       var t = totals.call(this);
-      if (growSuspend) return t;
-      var cs = cells(), N = this.N, dp = 0, dj = 0;
-      for (var k in cs) { var c = +k, m = cs[k] - 1; if (c < 0 || c >= N || m <= 0) continue; dp += this.pop[c] * m; dj += this.jobs[c] * m; }
-      if (dp || dj) { t.pop += dp; t.jobs += dj; }
+      var f = growSuspend ? 1 : popFactor();
+      if (f === 1) return t;
+      t.pop *= f; t.jobs *= f;
       return t;
     };
     if (City.prototype.growMonth) {
@@ -150,13 +149,21 @@
     };
     var restore = Game.restoreGen;
     Game.restoreGen = function* (s, sync) {
+      // 必须在原版恢复流程之前把本存档的金手指配置应用上：restoreGen 内部会编译线网、
+      // 校验站台长度与速度档位，配置晚一步会让 32 节站台 / 300 km/h 线路被当成非法档位，
+      // 交路被压回 8 节、160 km/h，载入报错或购车界面看不到大编组。
+      try {
+        var mid = s && s.meta && s.meta.map || (s && s.mapId) || mapId();
+        if (s && s.communityCheats) { all[mid] = norm(s.communityCheats); persist(); }
+        applyOptions();
+      } catch (e) {}
       var g = yield* restore(s, sync);
       try {
-        if (s && s.communityCheats) { all[g.mapId || 'gz'] = norm(s.communityCheats); persist(); }
+        if (s && s.communityCheats) { all[g.mapId || mid] = norm(s.communityCheats); persist(); }
         applyOptions();
         var v = sat(); if (v != null && g.econ && g.econ.setCommunitySat) g.econ.setCommunitySat(v);
-        // 读档后按刷点重建正式交通模型（正常帧循环会接手，暂停时也不会堵住序列化）。
-        if (Object.keys(cells()).length) g._settlementTrafficNeedsRebuild = true;
+        // 读档后按全图刷倍率重建正式交通模型（正常帧循环会接手，暂停时也不会堵住序列化）。
+        if (cfg().brushPct !== 100) g._settlementTrafficNeedsRebuild = true;
       } catch (e) {}
       return g;
     };
@@ -209,8 +216,16 @@
     else if (field === 'maxCars') c.maxCars = CAR_CHOICES.indexOf(+value) >= 0 ? +value : 8;
     else if (field === 'maxKmh') c.maxKmh = KMH_CHOICES.indexOf(+value) >= 0 ? +value : 160;
     else if (field === 'maxSize') c.maxSize = SIZE_CHOICES.indexOf(value) >= 0 ? value : 'XL';
+    else if (field === 'brushPct') c.brushPct = Math.round(clamp(value, PCT_MIN, PCT_MAX, 100));
+    else if (field === 'brushKind') c.brushKind = value === 'demand' ? 'demand' : 'pop';
     persist();
-    if (field === 'maxCars' || field === 'maxKmh' || field === 'maxSize') applyOptions();
+    if (field === 'brushPct' || field === 'brushKind') {
+      rebuildTraffic(); refreshUI(); syncBrush();
+      if (!opts.silent) saveSoon();
+      try { window.dispatchEvent(new CustomEvent('cm:cheats', { detail: { field: field, map: mapId() } })); } catch (e) {}
+      return;
+    }
+    if (field === 'maxCars' || field === 'maxKmh' || field === 'maxSize') applyOptions(true);
     if (field === 'flow') applyLiveRatio(c.flow / old);
     if (field === 'sat' && c.sat != null && CM.game && CM.game.econ && CM.game.econ.setCommunitySat) {
       CM.game.econ.setCommunitySat(c.sat);
@@ -220,66 +235,17 @@
     try { window.dispatchEvent(new CustomEvent('cm:cheats', { detail: { field: field, map: mapId() } })); } catch (e) {}
   }
 
-  // ---------------- 刷模式：点击地图任意位置，把当地目标翻倍 ----------------
-  var brushMode = false;
-  function brushAt(sx, sy) {
-    var g = CM.game, R = CM.R;
-    if (!g || !g.city || !R || !R.unproject) return { ok: false };
-    var w;
-    try { w = R.unproject(sx, sy, 0); } catch (e) { return { ok: false }; }
-    if (!w || !isFinite(w.x) || !isFinite(w.y)) return { ok: false };
-    var city = g.city, c0 = city.cellAt(w.x, w.y);
-    if (c0 < 0) return { ok: false, reason: 'outside' };
-    var c = cfg();
-    if (c.brushHits >= BRUSH_HITS) return { ok: false, reason: 'limit' };
-    var cs = c.brushCells, nCells = Object.keys(cs).length;
-    var x0 = c0 % city.W, y0 = (c0 / city.W) | 0, changed = 0;
-    for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
-      var x = x0 + dx, y = y0 + dy;
-      if (x < 0 || y < 0 || x >= city.W || y >= city.H) continue;
-      var k = y * city.W + x;
-      if (!(city.pop[k] > 0 || city.jobs[k] > 0)) continue;   // 水域、空地不产生目标
-      var old = cs[k] || 1;
-      if (old >= BRUSH_CAP || (!(k in cs) && nCells >= BRUSH_CELLS)) continue;
-      if (!(k in cs)) nCells++;
-      cs[k] = Math.min(BRUSH_CAP, old * 2);
-      changed++;
-      try { city.dirty.add(k); } catch (e) {}
-    }
-    if (!changed) return { ok: false, reason: 'empty' };
-    c.brushHits++;
-    persist();
-    rebuildTraffic();
-    refreshUI();
+  // ---------------- 刷：全图人口 / 需求百分比（50–1000%） ----------------
+  var brushMode = false;   // 面板显隐，不再拦截地图点击
+  function applyBrush(pct, kind) {
+    if (kind != null) set('brushKind', kind, { silent: true });
+    if (pct != null) set('brushPct', pct, { silent: true });
     saveSoon();
-    syncBrush();
-    try { window.dispatchEvent(new CustomEvent('cm:cheats', { detail: { field: 'brushCells', map: mapId() } })); } catch (e) {}
-    return { ok: true, cell: c0, changed: changed, cap: BRUSH_CAP, hits: c.brushHits };
   }
-  function clearBrush() {
-    var c = cfg();
-    c.brushCells = {}; c.brushHits = 0;
-    persist(); rebuildTraffic(); refreshUI(); saveSoon(); syncBrush();
-    try { window.dispatchEvent(new CustomEvent('cm:cheats', { detail: { field: 'brushCells', map: mapId() } })); } catch (e) {}
-  }
+  function clearBrush() { applyBrush(100, null); }   // 回到 100% 即无修改
   function enterBrush() { brushMode = true; syncBrush(); }
   function exitBrush() { brushMode = false; syncBrush(); }
   function toggleBrush() { brushMode ? exitBrush() : enterBrush(); return brushMode; }
-
-  // 刷模式下在捕获阶段拦截地图点击：不触发原版工具、选中与平移。
-  document.addEventListener('pointerdown', function (e) {
-    if (!brushMode || !CM.R || !CM.R.cv || e.target !== CM.R.cv) return;
-    if (e.button != null && e.button !== 0) return;
-    try { e.preventDefault(); e.stopPropagation(); } catch (err) {}
-    var r = brushAt(e.clientX, e.clientY);
-    if (!r.ok) {
-      if (r.reason === 'limit') toast('本图刷点已达上限（' + BRUSH_HITS + ' 次）', 'warn');
-      else if (r.reason === 'empty') toast('此处没有可刷的人口或岗位', 'info');
-      else if (r.reason === 'outside') toast('请点击地图范围内', 'info');
-      return;
-    }
-    toast('当地目标翻倍（单处最高 ' + BRUSH_CAP + 'x）· 已刷 ' + r.hits + '/' + BRUSH_HITS, 'good');
-  }, true);
 
   // ---------------- 地铁芯里的金手指界面 ----------------
   // setContent 由 openOpsApp 提供；本函数只生成 MD3 风格的控件，不改动地铁芯其它页面。
@@ -292,8 +258,8 @@
       h('h3', null, '金手指'),
       note('地图：' + map + ' · 每张地图独立保存，随存档与用户文件夹配置一同保留。'))];
 
-    function slider(label, min, max, step, val, onInput, onDone, hint) {
-      var unit = label === '满意度' ? '' : 'x';
+    function slider(label, min, max, step, val, onInput, onDone, hint, unit0) {
+      var unit = unit0 != null ? unit0 : (label === '满意度' ? '' : 'x');
       var out = h('span', { class: 'cm-cheat-val' }, num(val) + unit);
       var s = h('input', { type: 'range', class: 'cm-cheat-range', min: String(min), max: String(max), step: String(step), value: String(val), 'aria-label': label });
       s.addEventListener('input', function () { out.textContent = num(+s.value) + unit; onInput(+s.value); });
@@ -328,50 +294,72 @@
       seg('最快时速', KMH_CHOICES.map(function (v) { return [v, v + ' km/h']; }), function () { return c.maxKmh; }, function (v) { set('maxKmh', v); if (CM.ui && CM.ui.opsApp) CM.ui.opsApp.refresh(); }),
       seg('站点大小', [['XL', '超大'], ['XXL', '特大'], ['MAX', '极大']], function () { return c.maxSize; }, function (v) { set('maxSize', v); if (CM.ui && CM.ui.opsApp) CM.ui.opsApp.refresh(); }),
       note('特大站厅进出站与换乘能力为超大的 3 倍、极大为 100 倍；新增编组、时速与站厅档位在建设工具、车站/线路管理与购车界面同时显示，只对本存档生效。'),
-      title('刷'),
-      note('在 dock 栏点「刷」进入刷模式，再点地图任意位置，把当地人口、岗位与通勤需求翻倍；单处最高 ' + BRUSH_CAP + 'x，本图最多 ' + BRUSH_HITS + ' 次，效果随存档保留。'),
+      title('刷 · 全图百分比'),
+      seg('刷模式', [['pop', '人口刷'], ['demand', '需求刷']], function () { return c.brushKind; }, function (v) {
+        set('brushKind', v); if (CM.ui && CM.ui.opsApp) CM.ui.opsApp.refresh();
+      }),
+      slider('全图百分比', PCT_MIN, PCT_MAX, 10, c.brushPct, function () {}, function (v) { set('brushPct', v); },
+        '人口刷等比缩放全图人口与岗位，通勤等需求随之派生；需求刷只缩放出行需求，人口显示不变。范围 ' + PCT_MIN + '–' + PCT_MAX + '%，100% 为原样，按地图独立写入存档。', '%'),
       h('div', { class: 'cm-cheat-actions' },
         h('button', { class: 'btn sm', type: 'button', onclick: function () {
           set('flow', 1); set('commerce', 1); set('sat', null);
           set('maxCars', 8); set('maxKmh', 160); set('maxSize', 'XL');
           if (CM.ui && CM.ui.opsApp) CM.ui.opsApp.refresh();
         } }, '恢复默认'),
-        h('button', { class: 'btn sm', type: 'button', onclick: function () { clearBrush(); toast('已清除本图刷点'); if (CM.ui && CM.ui.opsApp) CM.ui.opsApp.refresh(); } }, '清除本图刷点'))));
+        h('button', { class: 'btn sm', type: 'button', onclick: function () { clearBrush(); toast('全图刷已恢复 100%'); if (CM.ui && CM.ui.opsApp) CM.ui.opsApp.refresh(); } }, '刷恢复 100%'))));
     if (CM.CheatModels) rows.push(CM.CheatModels.section(h, g));
     setContent(rows.filter(Boolean));
     if (CM.I18n) CM.I18n.localize(rows[0].parentElement || rows[0]);
   }
 
-  // ---------------- dock 栏「刷」：模式开关 + 轻量提示卡 ----------------
+  // ---------------- dock 栏「刷」：全图百分比面板 ----------------
   var brushPanel = null;
   function syncBrush() {
     var b = document.querySelector('.cm-brush-btn'), p = brushPanel;
+    var c = cfg();
     if (b) {
       b.classList.toggle('on', brushMode);
-      b.setAttribute('data-tip', brushMode ? '刷模式已开启：点击地图任意位置使当地目标翻倍' : '刷：点击地图任意位置使当地目标翻倍');
-      b.setAttribute('aria-label', brushMode ? '退出刷模式' : '进入刷模式');
+      b.setAttribute('data-tip', '刷：全图' + (c.brushKind === 'pop' ? '人口' : '需求') + ' ' + c.brushPct + '%（' + PCT_MIN + '–' + PCT_MAX + '%）');
+      b.setAttribute('aria-label', brushMode ? '关闭全图刷面板' : '打开全图刷面板');
     }
     if (!p) return;
     p.hidden = !brushMode;
-    var c = cfg(), st = p.querySelector('.cm-brush-stat');
-    if (st) st.textContent = '已刷 ' + c.brushHits + '/' + BRUSH_HITS + ' 次 · 覆盖 ' + Object.keys(c.brushCells).length + ' 格 · 单处最高 ' + BRUSH_CAP + 'x';
-    try { if (CM.R && CM.R.cv) CM.R.cv.style.cursor = brushMode ? 'crosshair' : ''; } catch (e) {}
+    var st = p.querySelector('.cm-brush-stat');
+    if (st) st.textContent = '当前：' + (c.brushKind === 'pop' ? '人口刷' : '需求刷') + ' · ' + c.brushPct + '%';
+    var val = p.querySelector('.cm-brush-val');
+    if (val) val.textContent = c.brushPct + '%';
+    var range = p.querySelector('.cm-cheat-range');
+    if (range && +range.value !== c.brushPct) range.value = String(c.brushPct);
+    p.querySelectorAll('.cm-brush-seg button').forEach(function (x) { x.classList.toggle('on', x.dataset.kind === c.brushKind); });
   }
   function makeBrushPanel() {
     if (brushPanel) return brushPanel;
     var app = document.getElementById('app'); if (!app) return null;
-    var h = CM.U.h;
-    var head = h('div', { class: 'cm-brush-head' }, h('strong', null, '刷模式'),
-      h('button', { class: 'cm-brush-close', type: 'button', 'aria-label': '退出刷模式', onclick: function () { exitBrush(); } }, h('span', { 'aria-hidden': 'true' }, '×')));
+    var h = CM.U.h, c = cfg();
+    var head = h('div', { class: 'cm-brush-head' }, h('strong', null, '全图刷'),
+      h('button', { class: 'cm-brush-close', type: 'button', 'aria-label': '关闭', onclick: function () { exitBrush(); } }, h('span', { 'aria-hidden': 'true' }, '×')));
     var stat = h('div', { class: 'cm-brush-stat cm-cheat-note' });
-    var note = h('p', { class: 'cm-cheat-note' }, '点击地图任意位置：当地人口、岗位与由它们派生的通勤等出行需求翻倍。每处最多点两次（' + BRUSH_CAP + 'x 封顶），每张地图最多 ' + BRUSH_HITS + ' 次，避免数值过高；效果按地图独立写入存档。');
-    var clear = h('button', { class: 'btn sm', type: 'button' }, '清除本图刷点');
-    clear.addEventListener('click', function () { clearBrush(); toast('已清除本图刷点'); });
-    var exit = h('button', { class: 'btn sm primary', type: 'button' }, '退出刷模式');
-    exit.addEventListener('click', function () { exitBrush(); });
+    var seg = h('div', { class: 'cm-brush-seg' });
+    [['pop', '人口刷'], ['demand', '需求刷']].forEach(function (it) {
+      var b = h('button', { type: 'button', 'data-kind': it[0] }, it[1]);
+      b.addEventListener('click', function () { applyBrush(null, it[0]); toast('已切换为' + it[1]); });
+      seg.appendChild(b);
+    });
+    var val = h('span', { class: 'cm-brush-val' }, c.brushPct + '%');
+    var range = h('input', { type: 'range', class: 'cm-cheat-range', min: String(PCT_MIN), max: String(PCT_MAX), step: '10', value: String(c.brushPct), 'aria-label': '全图百分比' });
+    range.addEventListener('input', function () { val.textContent = range.value + '%'; });
+    range.addEventListener('change', function () { applyBrush(+range.value, null); });
+    var row = h('div', { class: 'cm-brush-row' }, h('span', null, '百分比'), range, val);
+    var presets = h('div', { class: 'cm-cheat-actions' });
+    [50, 100, 200, 500, 1000].forEach(function (v) {
+      var b = h('button', { class: 'btn sm', type: 'button' }, v + '%');
+      b.addEventListener('click', function () { applyBrush(v, null); });
+      presets.appendChild(b);
+    });
+    var note = h('p', { class: 'cm-cheat-note' }, '人口刷按百分比缩放全图人口与岗位，通勤等出行需求随之派生；需求刷只缩放出行需求，不改变人口显示。范围 ' + PCT_MIN + '–' + PCT_MAX + '%，100% 为原样；按地图独立写入存档，下次打开依然生效。');
     brushPanel = h('div', { id: 'cmBrushPanel', class: 'cm-brush-card' });
     brushPanel.hidden = true;
-    brushPanel.append(head, stat, h('div', { class: 'cm-cheat-actions' }, clear, exit), note);
+    brushPanel.append(head, stat, seg, row, presets, note);
     app.appendChild(brushPanel);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && brushMode) exitBrush(); });
     window.addEventListener('cm:cheats', function () { if (!brushPanel.hidden || brushMode) syncBrush(); });
@@ -380,7 +368,7 @@
   function installDockButton() {
     var dock = document.querySelector('#dock'); if (!dock || dock.querySelector('.cm-brush-btn')) return;
     var h = CM.U.h;
-    var b = h('button', { class: 'dockbtn cm-brush-btn', type: 'button', 'data-tip': '刷：点击地图任意位置使当地目标翻倍', 'aria-label': '进入刷模式', onclick: function () { makeBrushPanel(); toggleBrush(); } },
+    var b = h('button', { class: 'dockbtn cm-brush-btn', type: 'button', 'data-tip': '刷：全图人口 / 需求百分比', 'aria-label': '打开全图刷面板', onclick: function () { makeBrushPanel(); toggleBrush(); } },
       h('span', { class: 'cm-brush-lb' }, '刷'));
     dock.appendChild(b);
     makeBrushPanel();
@@ -404,13 +392,13 @@
     applyLiveRatio: applyLiveRatio,
     rebuildTraffic: rebuildTraffic,
     brushPanel: function () { return brushPanel; },
-    // 刷模式接口
+    // 全图刷接口
     brushMode: function () { return brushMode; },
     enterBrush: enterBrush, exitBrush: exitBrush, toggleBrush: toggleBrush,
-    brushAt: brushAt, clearBrush: clearBrush,
-    brushCells: function () { return cells(); },
-    brushHits: function () { return cfg().brushHits; },
-    cap: BRUSH_CAP, hitsCap: BRUSH_HITS,
+    clearBrush: clearBrush, applyBrush: applyBrush,
+    brushPct: function () { return cfg().brushPct; },
+    brushKind: function () { return cfg().brushKind; },
+    pctRange: [PCT_MIN, PCT_MAX],
     carChoices: CAR_CHOICES, kmhChoices: KMH_CHOICES, sizeChoices: SIZE_CHOICES,
     applyOptions: applyOptions,
   };
